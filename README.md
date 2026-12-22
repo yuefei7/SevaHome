@@ -91,6 +91,35 @@ ruff check .
 
 To check the frontend, run `npm run build` in `frontend`.
 
+## Put it online
+
+The app needs a host that runs Python and PostgreSQL. GitHub Pages only serves static files, so
+it cannot run this project. `render.yaml` describes everything [Render](https://render.com) needs:
+one web service, built from the `Dockerfile`, that serves both the API and the website, and one
+database.
+
+1. Sign in to Render with GitHub and choose **New > Blueprint**.
+2. Pick this repository and the branch that has `render.yaml`, then choose **Apply**.
+3. When the deploy finishes, open the `onrender.com` address shown on the `sewa-home` service.
+
+Render creates `JWT_SECRET` and connects the database by itself, and the tables are created or
+updated on every start. On the free plan the site sleeps after 15 minutes without visitors and
+takes about a minute to wake, and **the database expires 30 days after it is created**. Change
+both `plan` values in `render.yaml` before storing anything you need to keep.
+
+To create an administrator, copy the database's **External Database URL** from Render and run
+this on your own computer, from the `backend` folder:
+
+```sh
+DATABASE_URL="paste-the-url-here" python -m app.create_admin --email admin@example.com --phone 9800000000
+```
+
+In Windows PowerShell, run `$env:DATABASE_URL="paste-the-url-here"` first, then the `python`
+command. Never commit that URL.
+
+On another host, set the variables listed in `render.yaml`. Set `CLIENT_IP_HEADER` only to a
+header that the host's proxy always overwrites, or visitors can get around the login limit.
+
 ## Where things are
 
 | Folder | What it holds |
@@ -121,7 +150,3 @@ alembic upgrade head
 - Every request checks that the session is still open, so logging out or suspending an account
   takes effect at once.
 - Login allows 5 tries a minute per IP address, and registration allows 10.
-
-Before hosting the site, set `COOKIE_SECURE=true`, `CORS_ORIGINS` to the real address, and a new
-`JWT_SECRET`. If the API runs behind a proxy, also set uvicorn's `--forwarded-allow-ips`, or the
-rate limit will treat all visitors as one.
