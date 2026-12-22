@@ -8,6 +8,7 @@ from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.rate_limit import limiter
 from app.dependencies.database import DbSession
+from app.frontend import add_frontend
 from app.routers import admin, auth, customers, providers
 
 app = FastAPI(
@@ -54,3 +55,7 @@ def health(db: DbSession) -> dict[str, str]:
 for module in (auth, customers, providers, admin):
     api.include_router(module.router)
 app.include_router(api)
+
+# Last, so that it only answers what no API route does.
+if frontend_dir := get_settings().frontend_dir:
+    add_frontend(app, frontend_dir)
