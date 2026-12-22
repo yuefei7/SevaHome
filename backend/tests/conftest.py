@@ -1,0 +1,108 @@
+import os
+
+# Tests run on their own database, which is emptied before every test.
+# This must be set before the app is imported.
+TEST_DATABASE_URL = os.environ.get(
+    "TEST_DATABASE_URL",
+    "postgresql+psycopg://sewahome:sewahome@localhost:5432/sewahome_test",
+)
+os.environ["DATABASE_URL"] = TEST_DATABASE_URL
+os.environ["JWT_SECRET"] = "test-secret-that-is-long-enough-for-hs256"
+os.environ["COOKIE_SECURE"] = "false"
+os.environ["CORS_ORIGINS"] = '["http://localhost:5173"]'
+
+import pytest  # noqa: E402
+from alembic.config import Config  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import text  # noqa: E402
+
+from alembic import command  # noqa: E402
+from app.core.database import SessionLocal, engine  # noqa: E402
+from app.core.rate_limit import limiter  # noqa: E402
+from app.main import app  # noqa: E402
+from app.models import Base  # noqa: E402
+from app.services import user_service  # noqa: E402
+
+PASSWORD = "correct-horse-9"
+
+
+@pytest.fixture(scope="session")
+def alembic_config() -> Config:
+    return Config(os.path.join(os.path.dirname(__file__), "..", "alembic.ini"))
+
+
+@pytest.fixture(scope="session", autouse=True)
+def migrated_database(alembic_config):
+    if "test" not in engine.url.database:
+        pytest.exit("Refusing to run: the test database name must contain 'test'")
+    command.upgrade(alembic_config, "head")
+
+
+@pytest.fixture(autouse=True)
+def clean_state(migrated_database):
+    tables = ", ".join(table.name for table in Base.metadata.sorted_tables)
+    with engine.begin() as connection:
+        connection.execute(text(f"TRUNCATE {tables} CASCADE"))
+    limiter.reset()
+
+
+@pytest.fixture
+def db():
+    with SessionLocal() as session:
+        yield session
+
+
+@pytest.fixture
+def make_client():
+    """Each client has its own cookies, like a separate browser."""
+    return lambda: TestClient(app, base_url="http://testserver/api/v1")
+
+
+@pytest.fixture
+def client(make_client):
+    return make_client()
+
+
+@pytest.fixture
+def customer_data():
+    return {
+        "full_name": "Asha Tamang",
+        "email": "asha@example.com",
+        "phone": "9841234567",
+        "password": PASSWORD,
+    }
+
+
+@pytest.fixture
+def provider_data():
+    return {
+        "full_name": "Bikash Rai",
+        "email": "bikash@example.com",
+        "phone": "9801112223",
+        "password": PASSWORD,
+        "district": "Lalitpur",
+        "years_experience": 4,
+    }
+
+
+def _auth(response) -> dict[str, str]:
+    assert response.is_success, response.text
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+@pytest.fixture
+def customer_headers(make_client, customer_data):
+    return _auth(make_client().post("/auth/register/customer", json=customer_data))
+
+
+@pytest.fixture
+def provider_headers(make_client, provider_data):
+    return _auth(make_client().post("/auth/register/provider", json=provider_data))
+
+
+@pytest.fixture
+def admin_headers(make_client, db):
+    user_service.create_admin(db, "admin@example.com", "+9779700000000", PASSWORD)
+    db.commit()
+    login = {"email": "admin@example.com", "password": PASSWORD}
+    return _auth(make_client().post("/auth/login", json=login))

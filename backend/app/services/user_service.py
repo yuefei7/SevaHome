@@ -1,0 +1,83 @@
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, selectinload
+
+from app.core.errors import FieldConflictError
+from app.core.security import hash_password
+from app.models import CustomerProfile, ProviderProfile, Role, User
+from app.schemas.user import CustomerRegister, ProviderRegister
+
+_UNIQUE_FIELDS = {
+    "uq_users_email": ("email", "An account with this email already exists"),
+    "uq_users_phone": ("phone", "An account with this phone number already exists"),
+}
+
+
+def _flush_unique(db: Session) -> None:
+    """Send pending changes to the database, reporting a taken email or phone.
+
+    The unique constraints decide, so two simultaneous sign-ups cannot both succeed.
+    """
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        conflict = _UNIQUE_FIELDS.get(exc.orig.diag.constraint_name)
+        if conflict is None:
+            raise
+        raise FieldConflictError(*conflict) from exc
+
+
+def _new_user(email: str, phone: str, password: str, role: Role) -> User:
+    return User(email=email, phone=phone, password_hash=hash_password(password), role=role)
+
+
+def create_customer(db: Session, data: CustomerRegister) -> User:
+    user = _new_user(data.email, data.phone, data.password, Role.CUSTOMER)
+    user.customer_profile = CustomerProfile(full_name=data.full_name)
+    db.add(user)
+    _flush_unique(db)
+    return user
+
+
+def create_provider(db: Session, data: ProviderRegister) -> User:
+    user = _new_user(data.email, data.phone, data.password, Role.PROVIDER)
+    user.provider_profile = ProviderProfile(
+        full_name=data.full_name,
+        district=data.district,
+        years_experience=data.years_experience,
+    )
+    db.add(user)
+    _flush_unique(db)
+    return user
+
+
+def create_admin(db: Session, email: str, phone: str, password: str) -> User:
+    user = _new_user(email, phone, password, Role.ADMIN)
+    db.add(user)
+    _flush_unique(db)
+    return user
+
+
+def update_profile(
+    db: Session, user: User, profile: CustomerProfile | ProviderProfile, changes: dict
+) -> None:
+    """Apply changes to the profile. The phone number lives on the user row."""
+    for field, value in changes.items():
+        setattr(user if field == "phone" else profile, field, value)
+    _flush_unique(db)
+    db.commit()
+
+
+def list_users(db: Session, role: Role | None, limit: int, offset: int) -> tuple[list[User], int]:
+    query = select(User)
+    if role is not None:
+        query = query.where(User.role == role)
+    total = db.scalar(select(func.count()).select_from(query.subquery()))
+    users = db.scalars(
+        query.options(selectinload(User.customer_profile), selectinload(User.provider_profile))
+        .order_by(User.created_at.desc(), User.id)
+        .limit(limit)
+        .offset(offset)
+    ).all()
+    return list(users), total
