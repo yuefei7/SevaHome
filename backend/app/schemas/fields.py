@@ -27,6 +27,17 @@ FullName = Annotated[
     StringConstraints(strip_whitespace=True, min_length=2, max_length=100),
     AfterValidator(_single_line),
 ]
+
+
+def _bounded_text(min_length: int, max_length: int):
+    return StringConstraints(strip_whitespace=True, min_length=min_length, max_length=max_length)
+
+
+CategoryName = Annotated[str, _bounded_text(2, 60), AfterValidator(_single_line)]
+CategoryDescription = Annotated[str, _bounded_text(0, 300), AfterValidator(_single_line)]
+RejectionReason = Annotated[str, _bounded_text(5, 500), AfterValidator(_no_control_characters)]
+# Money is always whole paisa. The top rate, Rs 10,000 an hour, catches typing mistakes.
+HourlyRatePaisa = Annotated[int, Field(ge=100, le=1_000_000)]
 Bio = Annotated[
     str,
     StringConstraints(strip_whitespace=True, max_length=1000),

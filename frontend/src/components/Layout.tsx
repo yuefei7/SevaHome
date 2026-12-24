@@ -55,14 +55,17 @@ export function Layout() {
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="border-b border-neutral-200">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
           <Link to="/" className="flex items-center gap-2 font-bold whitespace-nowrap sm:text-lg">
             <span className="grid size-9 place-items-center rounded-lg bg-brand text-white">
               <House className="size-5" aria-hidden />
             </span>
             Sewa Home
           </Link>
-          <nav aria-label="Account" className="flex items-center gap-1 whitespace-nowrap">
+          <nav aria-label="Main" className="flex items-center gap-1 whitespace-nowrap">
+            <Link to="/workers" className={linkStyle}>
+              Find workers
+            </Link>
             {status === 'ready' && <AccountLinks />}
           </nav>
         </div>

@@ -4,18 +4,21 @@ import { type FormErrors, toFormErrors } from '../api/errors'
 const NO_ERRORS: FormErrors = { fields: {} }
 
 /** Shared submit handling: busy state, API errors, and focus on the first bad field. */
-export function useForm(submit: (values: Record<string, string>) => Promise<void>) {
+export function useForm(
+  submit: (values: Record<string, string>, form: FormData) => Promise<void>,
+) {
   const [errors, setErrors] = useState(NO_ERRORS)
   const [busy, setBusy] = useState(false)
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = event.currentTarget
-    const values = Object.fromEntries(new FormData(form)) as Record<string, string>
+    const data = new FormData(form)
+    const values = Object.fromEntries(data) as Record<string, string>
     setBusy(true)
     setErrors(NO_ERRORS)
     try {
-      await submit(values)
+      await submit(values, data)
     } catch (error) {
       const next = toFormErrors(error)
       setErrors(next)

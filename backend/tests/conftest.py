@@ -1,3 +1,4 @@
+import io
 import os
 
 # Tests run on their own database, which is emptied before every test.
@@ -14,13 +15,14 @@ os.environ["CORS_ORIGINS"] = '["http://localhost:5173"]'
 import pytest  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+from PIL import Image  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
 from alembic import command  # noqa: E402
 from app.core.database import SessionLocal, engine  # noqa: E402
 from app.core.rate_limit import limiter  # noqa: E402
 from app.main import app  # noqa: E402
-from app.models import Base  # noqa: E402
+from app.models import Base, ServiceCategory  # noqa: E402
 from app.services import user_service  # noqa: E402
 
 PASSWORD = "correct-horse-9"
@@ -106,3 +108,61 @@ def admin_headers(make_client, db):
     db.commit()
     login = {"email": "admin@example.com", "password": PASSWORD}
     return _auth(make_client().post("/auth/login", json=login))
+
+
+@pytest.fixture
+def categories(db):
+    """Category ids by slug."""
+    rows = [
+        ServiceCategory(name="Cooking", slug="cooking"),
+        ServiceCategory(name="Gardening", slug="gardening"),
+    ]
+    db.add_all(rows)
+    db.commit()
+    return {row.slug: str(row.id) for row in rows}
+
+
+def picture(kind="JPEG", size=(900, 600), **options) -> bytes:
+    output = io.BytesIO()
+    Image.new("RGB", size, "teal").save(output, kind, **options)
+    return output.getvalue()
+
+
+@pytest.fixture
+def make_provider(make_client, admin_headers, provider_data):
+    """Register a provider with services, approved unless told otherwise.
+    Returns their headers."""
+    count = 0
+
+    def make(rates, *, approve=True, **changes):
+        nonlocal count
+        count += 1
+        client = make_client()
+        data = provider_data | {
+            "email": f"worker{count}@example.com",
+            "phone": f"98{count:08d}",
+            **changes,
+        }
+        headers = _auth(client.post("/auth/register/provider", json=data))
+        services = [{"category_id": id, "hourly_rate_paisa": rate} for id, rate in rates.items()]
+        response = client.put(
+            "/providers/me/services", headers=headers, json={"services": services}
+        )
+        assert response.is_success, response.text
+        if approve:
+            submit_id(client, headers)
+            waiting = client.get("/admin/verifications", headers=admin_headers).json()["items"]
+            url = f"/admin/verifications/{waiting[-1]['id']}/approve"
+            assert client.post(url, headers=admin_headers).is_success
+        return headers
+
+    return make
+
+
+def submit_id(client, headers, content=None, **fields):
+    return client.post(
+        "/providers/me/verification",
+        headers=headers,
+        data={"document_type": "citizenship", "consent": "true"} | fields,
+        files={"file": ("id.jpg", content if content is not None else picture())},
+    )

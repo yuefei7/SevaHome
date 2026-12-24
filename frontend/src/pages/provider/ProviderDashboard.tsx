@@ -1,46 +1,136 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { DISTRICTS, type District } from '../../api/auth'
+import { toFormErrors } from '../../api/errors'
 import {
   getProviderProfile,
   type ProviderProfile,
   updateProviderProfile,
+  uploadPhoto,
   type VerificationStatus,
 } from '../../api/profiles'
 import { useAuth } from '../../auth/AuthContext'
+import { Avatar } from '../../components/Avatar'
 import {
   ErrorMessage,
   LoadError,
   Loading,
+  secondaryButton,
   SelectField,
   SubmitButton,
   SuccessMessage,
   TextArea,
   TextField,
 } from '../../components/ui'
+import { fileProblem } from '../../lib/files'
 import { useForm } from '../../lib/useForm'
 import { useLoad } from '../../lib/useLoad'
 
 const VERIFICATION: Record<VerificationStatus, { title: string; note: string }> = {
   unsubmitted: {
     title: 'Not verified yet',
-    note: 'Customers can book you once an administrator has checked your ID.',
+    note: 'Customers can find you once an administrator has checked your ID.',
   },
   pending: { title: 'ID being checked', note: 'An administrator is reviewing your document.' },
-  approved: { title: 'Verified', note: 'Customers can book you.' },
-  rejected: { title: 'ID not accepted', note: 'Your document could not be verified.' },
+  approved: {
+    title: 'Verified',
+    note: 'Customers can find you in search if you offer at least one service.',
+  },
+  rejected: {
+    title: 'ID not accepted',
+    note: 'Open the ID check page to see why and send another document.',
+  },
 }
 
 export function ProviderDashboard() {
   const { state, reload } = useLoad(getProviderProfile)
   if (state.status === 'loading') return <Loading />
   if (state.status === 'error') return <LoadError onRetry={reload} />
-  return <ProfileForm profile={state.data} />
+  return (
+    <div className="mx-auto w-full max-w-xl px-4 py-12">
+      <h1 className="text-3xl font-bold tracking-tight">Your worker profile</h1>
+      <StatusNote status={state.data.verification_status} />
+      <PhotoForm profile={state.data} />
+      <ProfileForm profile={state.data} />
+    </div>
+  )
+}
+
+function StatusNote({ status }: { status: VerificationStatus }) {
+  const { title, note } = VERIFICATION[status]
+  return (
+    <div className="mt-6 rounded-lg bg-lavender px-4 py-3.5">
+      <p className="font-semibold">{title}</p>
+      <p className="mt-0.5 text-neutral-700">{note}</p>
+      {(status === 'unsubmitted' || status === 'rejected') && (
+        <Link
+          to="/provider/verification"
+          className="mt-2 inline-block font-semibold text-brand underline underline-offset-2"
+        >
+          Send your ID
+        </Link>
+      )}
+    </div>
+  )
+}
+
+function PhotoForm({ profile }: { profile: ProviderProfile }) {
+  const [photoUrl, setPhotoUrl] = useState(profile.photo_url)
+  const [error, setError] = useState<string>()
+  const [busy, setBusy] = useState(false)
+
+  async function upload(file: File) {
+    const problem = fileProblem(file)
+    setError(problem)
+    if (problem) return
+    setBusy(true)
+    try {
+      setPhotoUrl((await uploadPhoto(file)).photo_url)
+    } catch (failure) {
+      const { form, fields } = toFormErrors(failure)
+      setError(form ?? fields.file)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="mt-8 flex items-center gap-5">
+      <Avatar name={profile.full_name} photoUrl={photoUrl} size="large" />
+      <div>
+        <label
+          className={`${secondaryButton} inline-block cursor-pointer has-disabled:opacity-40 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand`}
+        >
+          {busy ? 'Uploading' : photoUrl ? 'Change photo' : 'Add a photo'}
+          <input
+            type="file"
+            accept="image/jpeg,image/png"
+            disabled={busy}
+            className="sr-only"
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              // Cleared so that choosing the same file again still counts as a change.
+              event.target.value = ''
+              if (file) void upload(file)
+            }}
+          />
+        </label>
+        <p className="mt-2 text-sm text-neutral-600">Everyone can see this. JPEG or PNG, up to 5 MB.</p>
+        {error && (
+          <p role="alert" className="mt-1 text-sm text-red-700">
+            {error}
+          </p>
+        )}
+      </div>
+    </div>
+  )
 }
 
 function ProfileForm({ profile }: { profile: ProviderProfile }) {
   const { setFullName } = useAuth()
   const [saved, setSaved] = useState(false)
-  const verification = VERIFICATION[profile.verification_status]
+  // The ID was checked against this name, so the API refuses to change it.
+  const nameIsFixed = ['pending', 'approved'].includes(profile.verification_status)
   const { errors, busy, onSubmit } = useForm(async (values) => {
     setSaved(false)
     const updated = await updateProviderProfile({
@@ -55,12 +145,6 @@ function ProfileForm({ profile }: { profile: ProviderProfile }) {
   })
 
   return (
-    <div className="mx-auto w-full max-w-xl px-4 py-12">
-      <h1 className="text-3xl font-bold tracking-tight">Your worker profile</h1>
-      <div className="mt-6 rounded-lg bg-lavender px-4 py-3.5">
-        <p className="font-semibold">{verification.title}</p>
-        <p className="mt-0.5 text-neutral-700">{verification.note}</p>
-      </div>
       <form onSubmit={onSubmit} className="mt-8 space-y-5">
         {errors.form && <ErrorMessage>{errors.form}</ErrorMessage>}
         {saved && <SuccessMessage>Profile saved</SuccessMessage>}
@@ -71,6 +155,8 @@ function ProfileForm({ profile }: { profile: ProviderProfile }) {
           required
           minLength={2}
           maxLength={100}
+          disabled={nameIsFixed}
+          hint={nameIsFixed ? 'Matches your ID, so it can no longer be changed' : undefined}
           defaultValue={profile.full_name}
           error={errors.fields.full_name}
         />
@@ -118,6 +204,5 @@ function ProfileForm({ profile }: { profile: ProviderProfile }) {
         />
         <SubmitButton busy={busy}>Save profile</SubmitButton>
       </form>
-    </div>
   )
 }

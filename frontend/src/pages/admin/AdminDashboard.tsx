@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { listUsers } from '../../api/admin'
 import type { Role } from '../../api/auth'
-import { LoadError, Loading } from '../../components/ui'
+import { FilterButton, LoadError, Loading, Pager } from '../../components/ui'
 import { formatDate, formatPhone } from '../../lib/format'
 import { useLoad } from '../../lib/useLoad'
 
@@ -20,9 +20,6 @@ const ROLE_LABEL: Record<Role, string> = {
   admin: 'Admin',
 }
 
-const pageButton =
-  'rounded-lg border border-neutral-400 px-4 py-2 font-semibold hover:bg-lavender disabled:opacity-40'
-
 export function AdminDashboard() {
   const [role, setRole] = useState<Role>()
   const [offset, setOffset] = useState(0)
@@ -34,18 +31,16 @@ export function AdminDashboard() {
       <h1 className="text-3xl font-bold tracking-tight">Users</h1>
       <div className="mt-6 flex flex-wrap gap-2" role="group" aria-label="Filter by role">
         {FILTERS.map((filter) => (
-          <button
+          <FilterButton
             key={filter.label}
-            type="button"
-            aria-pressed={role === filter.role}
+            active={role === filter.role}
             onClick={() => {
               setRole(filter.role)
               setOffset(0)
             }}
-            className="rounded-lg border border-neutral-400 px-4 py-2 font-semibold hover:bg-lavender aria-pressed:border-brand aria-pressed:bg-brand aria-pressed:text-white"
           >
             {filter.label}
-          </button>
+          </FilterButton>
         ))}
       </div>
 
@@ -81,29 +76,13 @@ export function AdminDashboard() {
               </tbody>
             </table>
           </div>
-          {state.data.total > PAGE_SIZE && (
-            <div className="mt-6 flex items-center gap-4">
-              <button
-                type="button"
-                className={pageButton}
-                disabled={offset === 0}
-                onClick={() => setOffset(offset - PAGE_SIZE)}
-              >
-                Previous
-              </button>
-              <span className="tabular-nums">
-                {offset + 1} to {offset + state.data.items.length} of {state.data.total}
-              </span>
-              <button
-                type="button"
-                className={pageButton}
-                disabled={offset + PAGE_SIZE >= state.data.total}
-                onClick={() => setOffset(offset + PAGE_SIZE)}
-              >
-                Next
-              </button>
-            </div>
-          )}
+          <Pager
+            offset={offset}
+            pageSize={PAGE_SIZE}
+            shown={state.data.items.length}
+            total={state.data.total}
+            onChange={setOffset}
+          />
         </>
       )}
     </div>

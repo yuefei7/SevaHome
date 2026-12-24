@@ -17,3 +17,4 @@ limiter = Limiter(key_func=client_address)
 
 LOGIN_LIMIT = "5/minute"
 REGISTER_LIMIT = "10/minute"
+UPLOAD_LIMIT = "10/minute"

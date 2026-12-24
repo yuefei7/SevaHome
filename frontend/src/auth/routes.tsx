@@ -1,5 +1,6 @@
 import { Navigate, Outlet, useLocation } from 'react-router'
 import type { Role } from '../api/auth'
+import { type Section, SectionNav } from '../components/SectionNav'
 import { useAuth } from './AuthContext'
 
 export const HOME_BY_ROLE: Record<Role, string> = {
@@ -9,12 +10,17 @@ export const HOME_BY_ROLE: Record<Role, string> = {
 }
 
 /** Lets one role through. This only tidies the interface; the API does the real check. */
-export function RequireRole({ role }: { role: Role }) {
+export function RequireRole({ role, sections }: { role: Role; sections?: Section[] }) {
   const { user } = useAuth()
   const location = useLocation()
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />
   if (user.role !== role) return <Navigate to={HOME_BY_ROLE[user.role]} replace />
-  return <Outlet />
+  return (
+    <>
+      {sections && <SectionNav label="Your account" sections={sections} />}
+      <Outlet />
+    </>
+  )
 }
 
 /** Login and registration pages: signed-in users go on to where they were heading. */

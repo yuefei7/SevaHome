@@ -41,4 +41,5 @@ def require_role(*roles: Role) -> Callable[[User], User]:
 
 
 CustomerUser = Annotated[User, Depends(require_role(Role.CUSTOMER))]
+AdminUser = Annotated[User, Depends(require_role(Role.ADMIN))]
 ProviderUser = Annotated[User, Depends(require_role(Role.PROVIDER))]

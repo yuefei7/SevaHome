@@ -12,8 +12,19 @@ interface FieldError {
   msg: string
 }
 
+/** A mistake found before asking the API, shown the same way as one it finds. */
+export class FieldProblem extends Error {
+  constructor(
+    readonly field: string,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
 /** Turn any API failure into messages a form can show. */
 export function toFormErrors(error: unknown): FormErrors {
+  if (error instanceof FieldProblem) return { fields: { [error.field]: error.message } }
   if (!axios.isAxiosError(error)) throw error
   const detail: unknown = error.response?.data?.detail
 
