@@ -9,6 +9,9 @@ domestic workers. FastAPI and PostgreSQL on the backend, React on the frontend.
 - Workers can add a photo, choose the services they offer and set an hourly price for each.
 - Workers can send in an ID document, and an administrator approves or rejects it.
 - Anyone can browse services and search verified workers by name, service, district and price.
+- Workers set their weekly working hours, and customers book a free time in whole hours.
+- A booking moves from request to accepted, confirmed, in progress and finished, and either side
+  can cancel it within the rules below. Two people can never book the same worker at the same time.
 - Administrators can see the list of users, check IDs, and add, edit or hide services.
 - Each role can reach only its own pages and API routes.
 
@@ -143,6 +146,31 @@ After changing a model, create a migration, read it, then apply it:
 alembic revision --autogenerate -m "describe the change"
 alembic upgrade head
 ```
+
+## How booking works
+
+| Step | Who | Status after it |
+| --- | --- | --- |
+| Asks for a free time, up to 60 days ahead | Customer | `pending` |
+| Accepts or declines | Worker | `accepted` or `rejected` |
+| Agrees to pay in cash | Customer | `confirmed` |
+| Starts the job, from 30 minutes before its time | Worker | `in_progress` |
+| Marks it as finished | Worker | `completed` |
+| Confirms the work was done | Customer | `completed`, with `customer_confirmed_at` set |
+
+- The customer can cancel up to 2 hours before the start. The worker can cancel an accepted or
+  confirmed booking, and must give a reason.
+- A request that is not answered within 24 hours, or before its start time, is cancelled
+  automatically. So is an accepted booking that the customer has not confirmed by its start time.
+  This happens the next time anyone opens or makes a booking, so it needs no background job.
+- Every change of status adds a row to `booking_status_history`.
+- Double booking is stopped twice: the API offers and accepts only free hours, and PostgreSQL has an
+  exclusion constraint (`ex_bookings_no_overlap`) that refuses overlapping active bookings. The
+  constraint needs the `btree_gist` extension, which the migration adds.
+- Until the worker accepts, they see only the district. The address, phone numbers and care details
+  are shared from then until the work is finished.
+- Working hours and dates follow the clock in Nepal. The database stores UTC.
+- The price is copied to the booking, so changing a rate later does not affect it.
 
 ## How ID checks and files work
 

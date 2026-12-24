@@ -13,7 +13,7 @@ export const HOME_BY_ROLE: Record<Role, string> = {
 export function RequireRole({ role, sections }: { role: Role; sections?: Section[] }) {
   const { user } = useAuth()
   const location = useLocation()
-  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />
+  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
   if (user.role !== role) return <Navigate to={HOME_BY_ROLE[user.role]} replace />
   return (
     <>

@@ -3,6 +3,7 @@ import uuid
 from pydantic import BaseModel, Field
 
 from app.models import District, VerificationStatus
+from app.schemas.availability import AvailabilityOut
 from app.schemas.fields import Bio, FullName, Phone, YearsExperience
 from app.schemas.service import ProviderServiceOut
 
@@ -42,6 +43,7 @@ class PublicProviderOut(BaseModel):
     district: District
     photo_url: str | None
     services: list[ProviderServiceOut]
+    availability: list[AvailabilityOut]
 
 
 class PublicProviderPage(BaseModel):

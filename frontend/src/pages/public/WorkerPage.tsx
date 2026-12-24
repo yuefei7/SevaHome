@@ -1,28 +1,25 @@
-import axios from 'axios'
 import { BadgeCheck, MapPin } from 'lucide-react'
 import { useCallback } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
+import { nullIfMissing } from '../../api/errors'
 import { getWorker, type Worker } from '../../api/workers'
+import { useAuth } from '../../auth/AuthContext'
 import { Avatar } from '../../components/Avatar'
 import { LoadError, Loading } from '../../components/ui'
-import { formatExperience, formatRupees } from '../../lib/format'
+import {
+  formatClock,
+  formatExperience,
+  formatRupees,
+  WEEK_ORDER,
+  WEEKDAYS,
+} from '../../lib/format'
 import { useLoad } from '../../lib/useLoad'
-
-/** Returns null if there is no such worker, which is not a connection problem. */
-async function findWorker(id: string): Promise<Worker | null> {
-  try {
-    return await getWorker(id)
-  } catch (error) {
-    if (axios.isAxiosError(error) && [404, 422].includes(error.response?.status ?? 0)) return null
-    throw error
-  }
-}
 
 const searchLink = 'font-semibold text-brand underline underline-offset-2'
 
 export function WorkerPage() {
   const { id } = useParams()
-  const load = useCallback(() => findWorker(id!), [id])
+  const load = useCallback(() => nullIfMissing(getWorker(id!)), [id])
   const { state, reload } = useLoad(load)
   if (state.status === 'loading') return <Loading />
   if (state.status === 'error') return <LoadError onRetry={reload} />
@@ -41,6 +38,11 @@ export function WorkerPage() {
 }
 
 function Profile({ worker }: { worker: Worker }) {
+  const { user } = useAuth()
+  const [params] = useSearchParams()
+  const date = params.get('date')
+  // Visitors see the links too, and log in on the way.
+  const canBook = (!user || user.role === 'customer') && worker.availability.length > 0
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6">
       <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
@@ -77,14 +79,59 @@ function Profile({ worker }: { worker: Worker }) {
                 <p className="font-semibold">{category.name}</p>
                 <p className="text-sm text-neutral-600">{category.description}</p>
               </div>
-              <p className="shrink-0 text-right">
-                <span className="font-bold">{formatRupees(hourly_rate_paisa)}</span> an hour
-              </p>
+              <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-center sm:gap-5">
+                <p>
+                  <span className="font-bold">{formatRupees(hourly_rate_paisa)}</span> an hour
+                </p>
+                {canBook && (
+                  <Link
+                    to={`/workers/${worker.id}/book?${new URLSearchParams({
+                      service: category.slug,
+                      ...(date && { date }),
+                    })}`}
+                    aria-label={`Book ${category.name}`}
+                    className="rounded-lg bg-brand px-5 py-2 font-semibold text-white hover:bg-brand-dark"
+                  >
+                    Book
+                  </Link>
+                )}
+              </div>
             </li>
           ))}
         </ul>
-        <p className="mt-4 text-neutral-600">Online booking is not open yet.</p>
+      </section>
+
+      <section className="mt-10">
+        <h2 className="text-xl font-bold">Working hours</h2>
+        {worker.availability.length === 0 ? (
+          <p className="mt-2 text-neutral-600">
+            {worker.full_name} has not set working hours yet, so they cannot be booked.
+          </p>
+        ) : (
+          <WorkingHours worker={worker} />
+        )}
       </section>
     </div>
+  )
+}
+
+function WorkingHours({ worker }: { worker: Worker }) {
+  const days = new Map(worker.availability.map((day) => [day.weekday, day]))
+  return (
+    <dl className="mt-3 grid max-w-sm grid-cols-[auto_1fr] gap-x-8 gap-y-1.5">
+      {WEEK_ORDER.map((weekday) => {
+        const day = days.get(weekday)
+        return (
+          <div key={weekday} className="contents">
+            <dt>{WEEKDAYS[weekday]}</dt>
+            <dd className={day ? '' : 'text-neutral-600'}>
+              {day
+                ? `${formatClock(parseInt(day.start_time))} to ${formatClock(parseInt(day.end_time))}`
+                : 'Day off'}
+            </dd>
+          </div>
+        )
+      })}
+    </dl>
   )
 }

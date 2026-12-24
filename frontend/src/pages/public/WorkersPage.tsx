@@ -2,6 +2,7 @@ import { BadgeCheck, MapPin } from 'lucide-react'
 import { type FormEvent, useCallback } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { DISTRICTS } from '../../api/auth'
+import { MAX_DAYS_AHEAD } from '../../api/availability'
 import { type Category, listCategories } from '../../api/services'
 import { searchWorkers, type Worker } from '../../api/workers'
 import { Avatar } from '../../components/Avatar'
@@ -14,11 +15,11 @@ import {
   SubmitButton,
   TextField,
 } from '../../components/ui'
-import { formatExperience, formatRupees } from '../../lib/format'
+import { formatExperience, formatRupees, nepalDate } from '../../lib/format'
 import { useLoad } from '../../lib/useLoad'
 
 const PAGE_SIZE = 12
-const FILTER_NAMES = ['q', 'category', 'district', 'max_rate'] as const
+const FILTER_NAMES = ['q', 'category', 'district', 'max_rate', 'date'] as const
 
 /** The filters live in the address, so a search can be shared and Back works. */
 export function WorkersPage() {
@@ -35,6 +36,8 @@ function Search({ categories }: { categories: Category[] }) {
   // The API refuses unknown districts and prices, which someone could type in the address.
   const district = DISTRICTS.find((name) => name === params.get('district')) ?? ''
   const maxRate = Number(params.get('max_rate')) > 0 ? params.get('max_rate')! : ''
+  const wantedDate = params.get('date') ?? ''
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(wantedDate) && Date.parse(wantedDate) ? wantedDate : ''
   const page = Math.max(1, Math.trunc(Number(params.get('page'))) || 1)
   const offset = (page - 1) * PAGE_SIZE
 
@@ -45,10 +48,11 @@ function Search({ categories }: { categories: Category[] }) {
         category: category || undefined,
         district: district || undefined,
         max_rate_paisa: maxRate ? Math.min(Math.ceil(Number(maxRate) * 100), 1_000_000) : undefined,
+        date: date || undefined,
         limit: PAGE_SIZE,
         offset,
       }),
-    [q, category, district, maxRate, offset],
+    [q, category, district, maxRate, date, offset],
   )
   const { state, reload } = useLoad(load)
 
@@ -76,10 +80,10 @@ function Search({ categories }: { categories: Category[] }) {
       <h1 className="text-3xl font-bold tracking-tight">Find a worker</h1>
       {/* The key fills the form in again when Back or a link changes the filters. */}
       <form
-        key={[q, category, district, maxRate].join('|')}
+        key={[q, category, district, maxRate, date].join('|')}
         role="search"
         onSubmit={search}
-        className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-[1.4fr_1.2fr_1fr_1fr_auto] lg:items-end"
+        className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-[1.2fr_1.2fr_1fr_1fr_1fr_auto] lg:items-end"
       >
         <TextField
           label="Name or keyword"
@@ -103,14 +107,22 @@ function Search({ categories }: { categories: Category[] }) {
           ))}
         </SelectField>
         <TextField
-          label="Highest price an hour (Rs)"
+          label="Most an hour (Rs)"
           name="max_rate"
           type="number"
           min={1}
           max={10000}
           defaultValue={maxRate}
         />
-        <div className="sm:col-span-2 lg:col-span-1">
+        <TextField
+          label="Free on"
+          name="date"
+          type="date"
+          min={nepalDate()}
+          max={nepalDate(MAX_DAYS_AHEAD)}
+          defaultValue={date}
+        />
+        <div className="self-end">
           <SubmitButton busy={false}>Search</SubmitButton>
         </div>
       </form>
@@ -124,7 +136,7 @@ function Search({ categories }: { categories: Category[] }) {
           </p>
           <p className="mt-1 text-neutral-600">
             {filtered || page > 1
-              ? 'Try another district, a higher price or fewer filters.'
+              ? 'Try another date or district, a higher price or fewer filters.'
               : 'Workers appear here once an administrator has checked their ID.'}
           </p>
           {(filtered || page > 1) && (
@@ -142,7 +154,7 @@ function Search({ categories }: { categories: Category[] }) {
           </p>
           <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {state.data.items.map((worker) => (
-              <WorkerCard key={worker.id} worker={worker} category={category} />
+              <WorkerCard key={worker.id} worker={worker} category={category} date={date} />
             ))}
           </ul>
           <Pager
@@ -173,7 +185,15 @@ function Price({ worker, category }: { worker: Worker; category: string }) {
   )
 }
 
-function WorkerCard({ worker, category }: { worker: Worker; category: string }) {
+function WorkerCard({
+  worker,
+  category,
+  date,
+}: {
+  worker: Worker
+  category: string
+  date: string
+}) {
   return (
     <li className="relative flex flex-col rounded-lg border border-neutral-300 p-5 transition-colors hover:border-brand has-focus-visible:border-brand">
       <div className="flex items-center gap-4">
@@ -181,7 +201,7 @@ function WorkerCard({ worker, category }: { worker: Worker; category: string }) 
         <div className="min-w-0">
           <h2 className="text-lg font-semibold break-words">
             {/* The link covers the whole card. */}
-            <Link to={`/workers/${worker.id}`} className="after:absolute after:inset-0">
+            <Link to={`/workers/${worker.id}${date && `?date=${date}`}`} className="after:absolute after:inset-0">
               {worker.full_name}
             </Link>
           </h2>

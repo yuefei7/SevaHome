@@ -1,5 +1,6 @@
 """Validated field types shared by several request models."""
 
+from datetime import time
 from typing import Annotated
 
 from pydantic import AfterValidator, EmailStr, Field, StringConstraints
@@ -35,6 +36,12 @@ def _bounded_text(min_length: int, max_length: int):
 
 CategoryName = Annotated[str, _bounded_text(2, 60), AfterValidator(_single_line)]
 CategoryDescription = Annotated[str, _bounded_text(0, 300), AfterValidator(_single_line)]
+Municipality = Annotated[str, _bounded_text(2, 60), AfterValidator(_single_line)]
+WardNo = Annotated[int, Field(ge=1, le=32)]
+Tole = Annotated[str, _bounded_text(2, 100), AfterValidator(_single_line)]
+Landmark = Annotated[str, _bounded_text(0, 200), AfterValidator(_single_line)]
+CareNotes = Annotated[str, _bounded_text(0, 1000), AfterValidator(_no_control_characters)]
+OptionalReason = Annotated[str, _bounded_text(0, 500), AfterValidator(_no_control_characters)]
 RejectionReason = Annotated[str, _bounded_text(5, 500), AfterValidator(_no_control_characters)]
 # Money is always whole paisa. The top rate, Rs 10,000 an hour, catches typing mistakes.
 HourlyRatePaisa = Annotated[int, Field(ge=100, le=1_000_000)]
@@ -43,4 +50,13 @@ Bio = Annotated[
     StringConstraints(strip_whitespace=True, max_length=1000),
     AfterValidator(_no_control_characters),
 ]
+
+
+def _whole_hour(value: time) -> time:
+    if value.tzinfo or value != time(value.hour):
+        raise ValueError("Choose a whole hour")
+    return value
+
+
+WholeHour = Annotated[time, AfterValidator(_whole_hour)]
 YearsExperience = Annotated[int, Field(ge=0, le=60)]

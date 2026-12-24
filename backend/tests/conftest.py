@@ -1,5 +1,6 @@
 import io
 import os
+from datetime import date, datetime, time, timedelta, timezone
 
 # Tests run on their own database, which is emptied before every test.
 # This must be set before the app is imported.
@@ -166,3 +167,51 @@ def submit_id(client, headers, content=None, **fields):
         data={"document_type": "citizenship", "consent": "true"} | fields,
         files={"file": ("id.jpg", content if content is not None else picture())},
     )
+
+
+NEPAL = timezone(timedelta(hours=5, minutes=45))
+ADDRESS = {
+    "district": "Lalitpur",
+    "municipality": "Lalitpur Metropolitan City",
+    "ward_no": 3,
+    "tole": "Pulchowk",
+    "landmark": "Opposite the fire station",
+}
+
+
+def nepal_day(days_ahead: int) -> date:
+    return datetime.now(NEPAL).date() + timedelta(days=days_ahead)
+
+
+def nepal_time(day: date, hour: int) -> str:
+    return datetime.combine(day, time(hour), NEPAL).isoformat()
+
+
+@pytest.fixture
+def worker(client, make_provider, categories):
+    """A verified provider who cooks and gardens every day from 9 to 17."""
+    headers = make_provider({categories["cooking"]: 30000, categories["gardening"]: 20000})
+    days = [{"weekday": n, "start_time": "09:00", "end_time": "17:00"} for n in range(7)]
+    response = client.put("/providers/me/availability", headers=headers, json={"days": days})
+    assert response.is_success, response.text
+    return {"id": client.get("/providers").json()["items"][0]["id"], "headers": headers}
+
+
+@pytest.fixture
+def booking_data(client, worker, categories, customer_headers):
+    """A valid request: cooking for two hours from 10, three days from now."""
+    address = client.post("/customers/me/addresses", headers=customer_headers, json=ADDRESS)
+    return {
+        "provider_id": worker["id"],
+        "category_id": categories["cooking"],
+        "address_id": address.json()["id"],
+        "start": nepal_time(nepal_day(3), 10),
+        "hours": 2,
+    }
+
+
+@pytest.fixture
+def booking(client, booking_data, customer_headers):
+    response = client.post("/bookings", headers=customer_headers, json=booking_data)
+    assert response.status_code == 201, response.text
+    return response.json()

@@ -41,3 +41,13 @@ export function toFormErrors(error: unknown): FormErrors {
     fields: {},
   }
 }
+
+/** Null if the thing asked for does not exist, which is not a connection problem. */
+export async function nullIfMissing<T>(request: Promise<T>): Promise<T | null> {
+  try {
+    return await request
+  } catch (error) {
+    if (axios.isAxiosError(error) && [404, 422].includes(error.response?.status ?? 0)) return null
+    throw error
+  }
+}

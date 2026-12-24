@@ -1,4 +1,5 @@
 import uuid
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Form, Query, Request, UploadFile, status
@@ -7,6 +8,7 @@ from app.core.rate_limit import UPLOAD_LIMIT, limiter
 from app.dependencies.auth import ProviderUser
 from app.dependencies.database import DbSession
 from app.models import District, DocumentType, ProviderProfile, User
+from app.schemas.availability import Availability, AvailabilityOut, SlotOut
 from app.schemas.provider import (
     ProviderOut,
     ProviderUpdate,
@@ -15,7 +17,12 @@ from app.schemas.provider import (
 )
 from app.schemas.service import OfferedServices, ProviderServiceOut
 from app.schemas.verification import VerificationOut
-from app.services import provider_service, user_service, verification_service
+from app.services import (
+    availability_service,
+    provider_service,
+    user_service,
+    verification_service,
+)
 from app.utils.files import MAX_UPLOAD_BODY
 
 router = APIRouter(prefix="/providers", tags=["Providers"])
@@ -39,6 +46,10 @@ def _to_out(user: User) -> ProviderOut:
     )
 
 
+def _availability_out(profile: ProviderProfile) -> list[AvailabilityOut]:
+    return [AvailabilityOut.model_validate(rule) for rule in profile.availability]
+
+
 def _to_public(profile: ProviderProfile) -> PublicProviderOut:
     services = [service for service in profile.services if service.category.is_active]
     services.sort(key=lambda service: service.category.name)
@@ -50,6 +61,7 @@ def _to_public(profile: ProviderProfile) -> PublicProviderOut:
         district=profile.district,
         photo_url=_photo_url(profile),
         services=[ProviderServiceOut.model_validate(service) for service in services],
+        availability=_availability_out(profile),
     )
 
 
@@ -60,6 +72,9 @@ def search_providers(
     category: Annotated[str | None, Query(max_length=60, description="Category slug")] = None,
     district: District | None = None,
     max_rate_paisa: Annotated[int | None, Query(ge=1, le=1_000_000)] = None,
+    day: Annotated[
+        date | None, Query(alias="date", description="Only workers with a free hour on this date")
+    ] = None,
     limit: Annotated[int, Query(ge=1, le=50)] = 12,
     offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> PublicProviderPage:
@@ -71,6 +86,7 @@ def search_providers(
         category=(category or "").replace("\x00", "") or None,
         district=district,
         max_rate_paisa=max_rate_paisa,
+        day=day,
         limit=limit,
         offset=offset,
     )
@@ -114,6 +130,20 @@ def replace_my_services(
     return get_my_services(user, db)
 
 
+@router.get("/me/availability")
+def get_my_availability(user: ProviderUser) -> list[AvailabilityOut]:
+    return _availability_out(user.provider_profile)
+
+
+@router.put("/me/availability")
+def replace_my_availability(
+    data: Availability, user: ProviderUser, db: DbSession
+) -> list[AvailabilityOut]:
+    """Replace the weekly working hours. Bookings already made stay as they are."""
+    availability_service.replace(db, user.provider_profile, data.days)
+    return _availability_out(user.provider_profile)
+
+
 @router.get("/me/verification")
 def get_my_verification(user: ProviderUser, db: DbSession) -> VerificationOut | None:
     """The latest ID submission, or null if there is none."""
@@ -143,3 +173,12 @@ def submit_my_verification(
 def get_provider(provider_id: uuid.UUID, db: DbSession) -> PublicProviderOut:
     """One verified provider's public profile."""
     return _to_public(provider_service.get_visible(db, provider_id))
+
+
+@router.get("/{provider_id}/slots")
+def get_slots(
+    provider_id: uuid.UUID, day: Annotated[date, Query(alias="date")], db: DbSession
+) -> list[SlotOut]:
+    """The hours on one date, in Nepal, when a booking can start."""
+    provider = provider_service.get_visible(db, provider_id)
+    return availability_service.free_slots(db, provider, day)

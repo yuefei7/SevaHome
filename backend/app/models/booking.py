@@ -1,0 +1,108 @@
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from enum import StrEnum
+
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, SmallInteger, String, text
+from sqlalchemy.dialects.postgresql import TSTZRANGE, ExcludeConstraint, Range
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.models.base import Base, checked_enum
+from app.models.customer import Address, CustomerProfile
+from app.models.provider import ProviderProfile
+from app.models.service import ServiceCategory
+from app.models.user import User
+
+
+class BookingStatus(StrEnum):
+    PENDING = "pending"
+    ACCEPTED = "accepted"
+    REJECTED = "rejected"
+    CONFIRMED = "confirmed"
+    IN_PROGRESS = "in_progress"
+    COMPLETED = "completed"
+    CANCELLED = "cancelled"
+
+
+# While a booking has one of these, nobody else can book the provider at that time.
+ACTIVE_STATUSES = (
+    BookingStatus.PENDING,
+    BookingStatus.ACCEPTED,
+    BookingStatus.CONFIRMED,
+    BookingStatus.IN_PROGRESS,
+)
+
+
+class Booking(Base):
+    __tablename__ = "bookings"
+    __table_args__ = (
+        CheckConstraint("hours > 0", name="hours_positive"),
+        CheckConstraint("price_paisa > 0", name="price_positive"),
+        # The final word on double booking: PostgreSQL refuses a second active booking
+        # that overlaps, even if two requests arrive at the same moment.
+        ExcludeConstraint(
+            ("provider_id", "="),
+            ("slot", "&&"),
+            name="ex_bookings_no_overlap",
+            using="gist",
+            where=text("status IN ('pending', 'accepted', 'confirmed', 'in_progress')"),
+        ),
+        Index(None, "customer_id", "created_at"),
+        Index(None, "provider_id", "created_at"),
+    )
+
+    customer_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("customer_profiles.id", ondelete="RESTRICT")
+    )
+    provider_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("provider_profiles.id", ondelete="RESTRICT")
+    )
+    # The category, not the provider_services row, because a provider can stop
+    # offering a service while its bookings must stay.
+    category_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("service_categories.id", ondelete="RESTRICT"), index=True
+    )
+    address_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("addresses.id", ondelete="RESTRICT"), index=True
+    )
+    slot: Mapped[Range[datetime]] = mapped_column(TSTZRANGE)  # includes the start, not the end
+    hours: Mapped[int] = mapped_column(SmallInteger)
+    # Copied when booking, so a later change of rate does not alter it.
+    price_paisa: Mapped[int]
+    status: Mapped[BookingStatus] = mapped_column(
+        checked_enum(BookingStatus, "status"),
+        default=BookingStatus.PENDING,
+        server_default=BookingStatus.PENDING.value,
+    )
+    care_notes: Mapped[str] = mapped_column(String(1000), default="", server_default="")
+    customer_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    customer: Mapped[CustomerProfile] = relationship()
+    provider: Mapped[ProviderProfile] = relationship()
+    category: Mapped[ServiceCategory] = relationship()
+    address: Mapped[Address] = relationship()
+    history: Mapped[list[BookingStatusHistory]] = relationship(
+        order_by="BookingStatusHistory.created_at"
+    )
+
+
+class BookingStatusHistory(Base):
+    """One row for every status a booking has had, starting with pending."""
+
+    __tablename__ = "booking_status_history"
+
+    booking_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("bookings.id", ondelete="CASCADE"), index=True
+    )
+    from_status: Mapped[BookingStatus | None] = mapped_column(
+        checked_enum(BookingStatus, "from_status")
+    )
+    to_status: Mapped[BookingStatus] = mapped_column(checked_enum(BookingStatus, "to_status"))
+    # Empty when the system made the change.
+    changed_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT")
+    )
+    reason: Mapped[str] = mapped_column(String(500), default="", server_default="")
+
+    changed_by_user: Mapped[User | None] = relationship()

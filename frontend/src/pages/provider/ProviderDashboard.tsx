@@ -34,7 +34,7 @@ const VERIFICATION: Record<VerificationStatus, { title: string; note: string }> 
   pending: { title: 'ID being checked', note: 'An administrator is reviewing your document.' },
   approved: {
     title: 'Verified',
-    note: 'Customers can find you in search if you offer at least one service.',
+    note: 'Customers can book you once you have added services and working hours.',
   },
   rejected: {
     title: 'ID not accepted',
