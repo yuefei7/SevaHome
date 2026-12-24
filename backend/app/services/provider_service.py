@@ -1,8 +1,9 @@
 import uuid
+from collections.abc import Collection
 from datetime import date
 
 from fastapi import UploadFile
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, contains_eager, selectinload
 
 from app.core.errors import InvalidFieldError, NotFoundError
@@ -39,23 +40,32 @@ def list_services(db: Session, profile: ProviderProfile) -> list[ProviderService
     )
 
 
-def set_services(db: Session, profile: ProviderProfile, offered: list[OfferedService]) -> None:
-    """Make the offered services match the list, leaving the commit to the caller. Rows
-    that stay keep their id, and services in hidden categories are left alone."""
+def _check_active(db: Session, field: str, category_ids: Collection[uuid.UUID]) -> None:
+    active = db.scalar(
+        select(func.count())
+        .select_from(ServiceCategory)
+        .where(ServiceCategory.is_active, ServiceCategory.id.in_(category_ids))
+    )
+    if active != len(category_ids):
+        raise InvalidFieldError(field, "One of these services is no longer available")
+
+
+def add_jobs(db: Session, profile: ProviderProfile, category_ids: list[uuid.UUID]) -> None:
+    """Add the jobs a new provider chose, without prices. The caller commits."""
+    chosen = set(category_ids)
+    _check_active(db, "category_ids", chosen)
+    db.add_all(ProviderService(provider_id=profile.id, category_id=id) for id in chosen)
+
+
+def replace_services(db: Session, profile: ProviderProfile, offered: list[OfferedService]) -> None:
+    """Make the offered services match the list. Rows that stay keep their id, and
+    services in hidden categories are left alone."""
     rates = {item.category_id: item.hourly_rate_paisa for item in offered}
     if len(rates) != len(offered):
         raise InvalidFieldError("services", "Each service can be listed only once")
 
     lock_profile(db, profile)
-    active = set(
-        db.scalars(
-            select(ServiceCategory.id).where(
-                ServiceCategory.is_active, ServiceCategory.id.in_(rates)
-            )
-        )
-    )
-    if active != rates.keys():
-        raise InvalidFieldError("services", "One of these services is no longer available")
+    _check_active(db, "services", rates.keys())
 
     for service in list_services(db, profile):
         rate = rates.pop(service.category_id, None)
@@ -67,10 +77,6 @@ def set_services(db: Session, profile: ProviderProfile, offered: list[OfferedSer
         ProviderService(provider_id=profile.id, category_id=category_id, hourly_rate_paisa=rate)
         for category_id, rate in rates.items()
     )
-
-
-def replace_services(db: Session, profile: ProviderProfile, offered: list[OfferedService]) -> None:
-    set_services(db, profile, offered)
     db.commit()
 
 
@@ -102,14 +108,19 @@ def get_photo(db: Session, photo_id: uuid.UUID) -> StoredFile:
 
 
 def _visible_providers():
-    """Providers that customers may see: verified, not suspended, offering something."""
+    """Providers that customers may see: verified, not suspended, with a priced service."""
     return (
         select(ProviderProfile)
         .join(ProviderProfile.user)
         .where(
             User.is_active,
             ProviderProfile.verification_status == VerificationStatus.APPROVED,
-            ProviderProfile.services.any(ProviderService.category.has(is_active=True)),
+            ProviderProfile.services.any(
+                and_(
+                    ProviderService.hourly_rate_paisa.is_not(None),
+                    ProviderService.category.has(is_active=True),
+                )
+            ),
         )
     )
 
@@ -141,7 +152,7 @@ def search(
             func.min(ProviderService.hourly_rate_paisa).label("rate"),
         )
         .join(ProviderService.category)
-        .where(ServiceCategory.is_active)
+        .where(ServiceCategory.is_active, ProviderService.hourly_rate_paisa.is_not(None))
         .group_by(ProviderService.provider_id)
     )
     if category:

@@ -24,6 +24,7 @@ class AdminVerificationOut(VerificationOut):
     provider_name: str
     district: District
     has_document: bool
+    jobs: list[str]
 
 
 class AdminVerificationPage(BaseModel):

@@ -3,7 +3,7 @@ import {
   type Category,
   getMyServices,
   listCategories,
-  type ProviderService,
+  type MyService,
   saveMyServices,
 } from '../../api/services'
 import {
@@ -32,16 +32,19 @@ export function MyServicesPage() {
   return <ServicesForm categories={categories} services={services} />
 }
 
+const priceInRupees = ({ hourly_rate_paisa }: MyService) =>
+  hourly_rate_paisa === null ? '' : String(hourly_rate_paisa / 100)
+
 function ServicesForm({
   categories,
   services,
 }: {
   categories: Category[]
-  services: ProviderService[]
+  services: MyService[]
 }) {
   const [saved, setSaved] = useState(false)
   const [rates, setRates] = useState<Rates>(
-    () => new Map(services.map((s) => [s.category.id, String(s.hourly_rate_paisa / 100)])),
+    () => new Map(services.map((s) => [s.category.id, priceInRupees(s)])),
   )
   const { errors, busy, onSubmit } = useForm(async () => {
     setSaved(false)
@@ -55,7 +58,8 @@ function ServicesForm({
     <div className="mx-auto w-full max-w-2xl px-4 py-12">
       <h1 className="text-3xl font-bold tracking-tight">Services and prices</h1>
       <p className="mt-2 text-neutral-600">
-        Tick the work you do and set your price for one hour, in Nepali rupees.
+        Tick the work you do and set your price for one hour, in Nepali rupees. Customers can book
+        a job only once it has a price.
       </p>
       <form onSubmit={onSubmit} className="mt-8">
         <ServicePicker

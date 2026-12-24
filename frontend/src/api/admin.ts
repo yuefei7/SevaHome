@@ -42,6 +42,7 @@ export interface AdminVerification extends Verification {
   provider_name: string
   district: District
   has_document: boolean
+  jobs: string[]
 }
 
 export const listVerifications = async (params: {

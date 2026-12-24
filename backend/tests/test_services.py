@@ -4,6 +4,7 @@ from sqlalchemy import select, text
 from alembic import command
 from app.core.database import engine
 from app.models import AdminActivityLog
+from tests.conftest import submit_id
 
 
 def test_migration_adds_the_ten_starting_categories(alembic_config):
@@ -102,19 +103,43 @@ def test_hiding_a_category_keeps_the_providers_price(
     assert [s["hourly_rate_paisa"] for s in services] == [30000, 20000]
 
 
-def test_provider_registers_with_services(client, provider_data, categories):
-    def register(category_id, rate):
-        services = [{"category_id": category_id, "hourly_rate_paisa": rate}]
-        return client.post("/auth/register/provider", json=provider_data | {"services": services})
+def test_jobs_chosen_when_registering_stay_hidden_until_priced(
+    client, provider_data, admin_headers, categories
+):
+    def register(*category_ids):
+        data = provider_data | {"category_ids": category_ids}
+        return client.post("/auth/register/provider", json=data)
 
-    # A refused service leaves no half-made account behind, so the same email works after.
-    unknown = register("00000000-0000-4000-8000-000000000000", 30000)
-    assert unknown.status_code == 422
-    assert unknown.json()["detail"][0]["loc"] == ["body", "services"]
-    assert register(categories["cooking"], 0).status_code == 422
+    # A refused job leaves no half-made account behind, so the same email works after.
+    refused = register("00000000-0000-4000-8000-000000000000")
+    assert refused.status_code == 422
+    assert refused.json()["detail"][0]["loc"] == ["body", "category_ids"]
 
-    response = register(categories["cooking"], 30000)
+    cooking, gardening = categories["cooking"], categories["gardening"]
+    response = register(gardening, cooking, cooking)
     assert response.status_code == 201
     headers = {"Authorization": f"Bearer {response.json()['access_token']}"}
-    [service] = client.get("/providers/me/services", headers=headers).json()
-    assert (service["category"]["slug"], service["hourly_rate_paisa"]) == ("cooking", 30000)
+
+    submit_id(client, headers)
+    [waiting] = client.get("/admin/verifications", headers=admin_headers).json()["items"]
+    assert waiting["jobs"] == ["Cooking", "Gardening"]
+    approve = f"/admin/verifications/{waiting['id']}/approve"
+    assert client.post(approve, headers=admin_headers).is_success
+
+    mine = client.get("/providers/me/services", headers=headers).json()
+    assert [service["hourly_rate_paisa"] for service in mine] == [None, None]
+    assert client.get("/providers").json()["total"] == 0
+
+    # A provider with only some prices shows only those services.
+    with engine.begin() as connection:
+        connection.execute(
+            text("UPDATE provider_services SET hourly_rate_paisa = 30000 WHERE category_id = :id"),
+            {"id": cooking},
+        )
+    [found] = client.get("/providers").json()["items"]
+    assert [service["category"]["slug"] for service in found["services"]] == ["cooking"]
+    assert client.get("/providers?category=gardening").json()["total"] == 0
+
+    assert [s["hourly_rate_paisa"] for s in _offer(client, headers, (cooking, 35000)).json()] == [
+        35000
+    ]

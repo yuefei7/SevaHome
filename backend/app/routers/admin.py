@@ -85,6 +85,7 @@ def _verification_out(row: ProviderVerification) -> AdminVerificationOut:
         provider_name=row.provider.full_name,
         district=row.provider.district,
         has_document=row.document_id is not None,
+        jobs=sorted(service.category.name for service in row.provider.services),
     )
 
 

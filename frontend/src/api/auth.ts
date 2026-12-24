@@ -1,5 +1,4 @@
 import { api } from './client'
-import type { OfferedService } from './services'
 
 export type Role = 'customer' | 'provider' | 'admin'
 
@@ -33,7 +32,7 @@ export interface CustomerRegistration {
 export interface ProviderRegistration extends CustomerRegistration {
   district: District
   years_experience: number
-  services: OfferedService[]
+  category_ids: string[]
 }
 
 const post = async (url: string, body: object) => (await api.post<TokenResponse>(url, body)).data

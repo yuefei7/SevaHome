@@ -185,6 +185,9 @@ function Submission({ item, onDecided }: { item: AdminVerification; onDecided: (
             {documentName}, {item.district}. Sent {formatDate(item.created_at)}
             {item.reviewed_at && `, ${item.status} ${formatDate(item.reviewed_at)}`}
           </p>
+          <p className="mt-1">
+            {item.jobs.length > 0 ? `Jobs: ${item.jobs.join(', ')}` : 'No jobs chosen yet'}
+          </p>
           {item.note && <p className="mt-1 whitespace-pre-line">Reason: {item.note}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
