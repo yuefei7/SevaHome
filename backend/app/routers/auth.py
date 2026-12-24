@@ -7,11 +7,20 @@ from app.core.config import get_settings
 from app.core.errors import UnauthorizedError
 from app.core.rate_limit import LOGIN_LIMIT, REGISTER_LIMIT, limiter
 from app.core.security import create_access_token
-from app.dependencies.auth import CurrentUser
+from app.dependencies.auth import CurrentSession, CurrentUser
 from app.dependencies.database import DbSession
 from app.models import RefreshToken, User
-from app.schemas.user import CustomerRegister, LoginRequest, ProviderRegister, TokenOut, UserOut
+from app.schemas.user import (
+    CustomerRegister,
+    LoginRequest,
+    ProviderRegister,
+    TicketOut,
+    TokenOut,
+    UserOut,
+)
 from app.services import auth_service, user_service
+from app.websocket.manager import manager
+from app.websocket.tickets import tickets
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -85,9 +94,15 @@ def refresh(db: DbSession, refresh_token: RefreshCookie = None) -> TokenOut:
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 def logout(response: Response, db: DbSession, refresh_token: RefreshCookie = None) -> None:
     """End the session. Its access token stops working too."""
-    if refresh_token:
-        auth_service.end_session(db, refresh_token)
+    if refresh_token and (session_id := auth_service.end_session(db, refresh_token)):
+        manager.close_session(session_id)
     response.delete_cookie(REFRESH_COOKIE, **_cookie_options())
+
+
+@router.post("/ws-ticket")
+def create_ws_ticket(session: CurrentSession) -> TicketOut:
+    """A one-time ticket for opening `/ws`, so that no lasting token is put in an address."""
+    return TicketOut(ticket=tickets.issue(session.user_id, session.id))
 
 
 @router.get("/me")

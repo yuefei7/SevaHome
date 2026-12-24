@@ -60,6 +60,7 @@ class BookingOut(BaseModel):
 
 class BookingDetailOut(BookingOut):
     history: list[StatusChangeOut]
+    conversation_id: uuid.UUID
 
 
 class BookingPage(BaseModel):

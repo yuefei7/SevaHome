@@ -9,12 +9,23 @@ from app.core.errors import AppError
 from app.core.rate_limit import limiter
 from app.dependencies.database import DbSession
 from app.frontend import add_frontend
-from app.routers import admin, auth, bookings, customers, photos, providers, services
+from app.routers import (
+    admin,
+    auth,
+    bookings,
+    conversations,
+    customers,
+    notifications,
+    photos,
+    providers,
+    services,
+    ws,
+)
 
 app = FastAPI(
     title="Sewa Home API",
     description="Home service marketplace for Kathmandu Valley.",
-    version="0.3.0",
+    version="0.4.0",
     # Upload routes set their own, larger limit.
     max_body_size=1024 * 1024,
 )
@@ -54,7 +65,18 @@ def health(db: DbSession) -> dict[str, str]:
     return {"status": "ok"}
 
 
-for module in (auth, customers, services, providers, bookings, photos, admin):
+for module in (
+    auth,
+    customers,
+    services,
+    providers,
+    bookings,
+    conversations,
+    notifications,
+    photos,
+    admin,
+    ws,
+):
     api.include_router(module.router)
 app.include_router(api)
 

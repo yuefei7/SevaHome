@@ -28,10 +28,6 @@ from app.utils.files import MAX_UPLOAD_BODY
 router = APIRouter(prefix="/providers", tags=["Providers"])
 
 
-def _photo_url(profile: ProviderProfile) -> str | None:
-    return f"/api/v1/photos/{profile.photo_id}" if profile.photo_id else None
-
-
 def _to_out(user: User) -> ProviderOut:
     profile = user.provider_profile
     return ProviderOut(
@@ -42,7 +38,7 @@ def _to_out(user: User) -> ProviderOut:
         years_experience=profile.years_experience,
         district=profile.district,
         verification_status=profile.verification_status,
-        photo_url=_photo_url(profile),
+        photo_url=profile.photo_url,
     )
 
 
@@ -59,7 +55,7 @@ def _to_public(profile: ProviderProfile) -> PublicProviderOut:
         bio=profile.bio,
         years_experience=profile.years_experience,
         district=profile.district,
-        photo_url=_photo_url(profile),
+        photo_url=profile.photo_url,
         services=[ProviderServiceOut.model_validate(service) for service in services],
         availability=_availability_out(profile),
     )

@@ -25,6 +25,7 @@ import {
 import { fileProblem } from '../../lib/files'
 import { useForm } from '../../lib/useForm'
 import { useLoad } from '../../lib/useLoad'
+import { useLiveEvents } from '../../live/LiveContext'
 
 const VERIFICATION: Record<VerificationStatus, { title: string; note: string }> = {
   unsubmitted: {
@@ -43,7 +44,10 @@ const VERIFICATION: Record<VerificationStatus, { title: string; note: string }> 
 }
 
 export function ProviderDashboard() {
-  const { state, reload } = useLoad(getProviderProfile)
+  const { state, reload, refresh } = useLoad(getProviderProfile)
+  useLiveEvents((event) => {
+    if (event.type === 'notification.new' && event.notification.type.startsWith('id_')) refresh()
+  })
   if (state.status === 'loading') return <Loading />
   if (state.status === 'error') return <LoadError onRetry={reload} />
   return (

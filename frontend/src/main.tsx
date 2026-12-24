@@ -6,13 +6,17 @@ import { AuthProvider } from './auth/AuthContext'
 import { GuestOnly, RequireRole } from './auth/routes'
 import { Layout } from './components/Layout'
 import './index.css'
+import { LiveProvider } from './live/LiveContext'
 import { AdminDashboard } from './pages/admin/AdminDashboard'
 import { CategoriesPage } from './pages/admin/CategoriesPage'
 import { VerificationsPage } from './pages/admin/VerificationsPage'
 import { BookingPage } from './pages/bookings/BookingPage'
 import { BookingsPage } from './pages/bookings/BookingsPage'
+import { ChatPage } from './pages/chat/ChatPage'
+import { ConversationsPage } from './pages/chat/ConversationsPage'
 import { BookPage } from './pages/customer/BookPage'
 import { CustomerDashboard } from './pages/customer/CustomerDashboard'
+import { NotificationsPage } from './pages/notifications/NotificationsPage'
 import { MyAvailabilityPage } from './pages/provider/MyAvailabilityPage'
 import { MyServicesPage } from './pages/provider/MyServicesPage'
 import { MyVerificationPage } from './pages/provider/MyVerificationPage'
@@ -27,11 +31,13 @@ import { WorkersPage } from './pages/public/WorkersPage'
 const CUSTOMER_SECTIONS = [
   { to: '/customer', label: 'Profile' },
   { to: '/customer/bookings', label: 'Bookings' },
+  { to: '/customer/messages', label: 'Messages' },
 ]
 
 const PROVIDER_SECTIONS = [
   { to: '/provider', label: 'Profile' },
   { to: '/provider/bookings', label: 'Bookings' },
+  { to: '/provider/messages', label: 'Messages' },
   { to: '/provider/availability', label: 'Working hours' },
   { to: '/provider/services', label: 'Services and prices' },
   { to: '/provider/verification', label: 'ID check' },
@@ -47,39 +53,47 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
       <AuthProvider>
-        <Routes>
-          <Route element={<Layout />}>
-            <Route index element={<HomePage />} />
-            <Route path="workers" element={<WorkersPage />} />
-            <Route path="workers/:id" element={<WorkerPage />} />
-            <Route element={<GuestOnly />}>
-              <Route path="login" element={<LoginPage />} />
-              <Route path="register" element={<RegisterPage />} />
+        <LiveProvider>
+          <Routes>
+            <Route element={<Layout />}>
+              <Route index element={<HomePage />} />
+              <Route path="workers" element={<WorkersPage />} />
+              <Route path="workers/:id" element={<WorkerPage />} />
+              <Route element={<GuestOnly />}>
+                <Route path="login" element={<LoginPage />} />
+                <Route path="register" element={<RegisterPage />} />
+              </Route>
+              <Route element={<RequireRole role="customer" />}>
+                <Route path="workers/:id/book" element={<BookPage />} />
+              </Route>
+              <Route element={<RequireRole role="customer" sections={CUSTOMER_SECTIONS} />}>
+                <Route path="customer" element={<CustomerDashboard />} />
+                <Route path="customer/bookings" element={<BookingsPage />} />
+                <Route path="customer/bookings/:id" element={<BookingPage />} />
+                <Route path="customer/messages" element={<ConversationsPage />} />
+                <Route path="customer/messages/:id" element={<ChatPage />} />
+                <Route path="customer/notifications" element={<NotificationsPage />} />
+              </Route>
+              <Route element={<RequireRole role="provider" sections={PROVIDER_SECTIONS} />}>
+                <Route path="provider" element={<ProviderDashboard />} />
+                <Route path="provider/bookings" element={<BookingsPage />} />
+                <Route path="provider/bookings/:id" element={<BookingPage />} />
+                <Route path="provider/messages" element={<ConversationsPage />} />
+                <Route path="provider/messages/:id" element={<ChatPage />} />
+                <Route path="provider/notifications" element={<NotificationsPage />} />
+                <Route path="provider/availability" element={<MyAvailabilityPage />} />
+                <Route path="provider/services" element={<MyServicesPage />} />
+                <Route path="provider/verification" element={<MyVerificationPage />} />
+              </Route>
+              <Route element={<RequireRole role="admin" sections={ADMIN_SECTIONS} />}>
+                <Route path="admin" element={<AdminDashboard />} />
+                <Route path="admin/verifications" element={<VerificationsPage />} />
+                <Route path="admin/services" element={<CategoriesPage />} />
+              </Route>
+              <Route path="*" element={<NotFoundPage />} />
             </Route>
-            <Route element={<RequireRole role="customer" />}>
-              <Route path="workers/:id/book" element={<BookPage />} />
-            </Route>
-            <Route element={<RequireRole role="customer" sections={CUSTOMER_SECTIONS} />}>
-              <Route path="customer" element={<CustomerDashboard />} />
-              <Route path="customer/bookings" element={<BookingsPage />} />
-              <Route path="customer/bookings/:id" element={<BookingPage />} />
-            </Route>
-            <Route element={<RequireRole role="provider" sections={PROVIDER_SECTIONS} />}>
-              <Route path="provider" element={<ProviderDashboard />} />
-              <Route path="provider/bookings" element={<BookingsPage />} />
-              <Route path="provider/bookings/:id" element={<BookingPage />} />
-              <Route path="provider/availability" element={<MyAvailabilityPage />} />
-              <Route path="provider/services" element={<MyServicesPage />} />
-              <Route path="provider/verification" element={<MyVerificationPage />} />
-            </Route>
-            <Route element={<RequireRole role="admin" sections={ADMIN_SECTIONS} />}>
-              <Route path="admin" element={<AdminDashboard />} />
-              <Route path="admin/verifications" element={<VerificationsPage />} />
-              <Route path="admin/services" element={<CategoriesPage />} />
-            </Route>
-            <Route path="*" element={<NotFoundPage />} />
-          </Route>
-        </Routes>
+          </Routes>
+        </LiveProvider>
       </AuthProvider>
     </BrowserRouter>
   </StrictMode>,

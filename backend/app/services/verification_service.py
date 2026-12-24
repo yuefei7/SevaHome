@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.core.errors import ConflictError, InvalidFieldError, NotFoundError
 from app.models import (
     DocumentType,
+    NotificationType,
     ProviderProfile,
     ProviderVerification,
     ReviewStatus,
@@ -15,7 +16,7 @@ from app.models import (
     User,
     VerificationStatus,
 )
-from app.services import admin_log_service
+from app.services import admin_log_service, notification_service
 from app.services.provider_service import lock_profile
 from app.utils.files import read_document
 
@@ -116,5 +117,12 @@ def decide(
     verification.provider.verification_status = VerificationStatus(status.value)
     # The reason stays out of the log, because it can describe someone's ID.
     admin_log_service.record(db, admin, f"verification.{status.value}", _TABLE, verification.id)
+    notification_service.add(
+        db,
+        verification.provider.user_id,
+        NotificationType.ID_APPROVED
+        if status == ReviewStatus.APPROVED
+        else NotificationType.ID_REJECTED,
+    )
     db.commit()
     return verification
