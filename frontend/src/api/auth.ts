@@ -42,4 +42,7 @@ export const registerCustomer = (data: CustomerRegistration) =>
   post('/auth/register/customer', data)
 export const registerProvider = (data: ProviderRegistration) =>
   post('/auth/register/provider', data)
+export const forgotPassword = (email: string) => api.post('/auth/forgot-password', { email })
+export const resetPassword = (token: string, password: string) =>
+  api.post('/auth/reset-password', { token, password })
 export const logout = () => api.post('/auth/logout')

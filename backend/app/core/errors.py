@@ -26,6 +26,12 @@ class ConflictError(AppError):
     status_code = 409
 
 
+class UnavailableError(AppError):
+    """Something the feature depends on is not set up or not working."""
+
+    status_code = 503
+
+
 class InvalidFieldError(AppError):
     """A value that only a business rule can reject. Same shape as FastAPI's 422 errors."""
 

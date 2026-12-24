@@ -58,6 +58,61 @@ export function TextField({ label, error, hint, ...props }: FieldProps & Compone
   )
 }
 
+function GlassesIcon({ crossedOut }: { crossedOut: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="size-6"
+      aria-hidden
+    >
+      <circle cx="6.5" cy="14" r="3.5" />
+      <circle cx="17.5" cy="14" r="3.5" />
+      <path d="M10 14c1-1.3 3-1.3 4 0M3 13l2-6M21 13l-2-6" />
+      {crossedOut && <path d="M4 4l16 16" />}
+    </svg>
+  )
+}
+
+/** A password box with a button that shows what was typed. */
+export function PasswordField({
+  label,
+  error,
+  hint,
+  ...props
+}: FieldProps & Omit<ComponentProps<'input'>, 'type'>) {
+  const id = useId()
+  const [visible, setVisible] = useState(false)
+  return (
+    <FieldShell {...{ label, error, hint, id }}>
+      <div className="relative">
+        <input
+          {...props}
+          {...describe(id, { error, hint })}
+          type={visible ? 'text' : 'password'}
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          className={`${control} ${borderFor(error)} pr-12`}
+        />
+        <button
+          type="button"
+          aria-label={visible ? 'Hide password' : 'Show password'}
+          aria-controls={id}
+          onClick={() => setVisible(!visible)}
+          className="absolute inset-y-0 right-0 grid w-12 place-items-center rounded-r-lg text-neutral-600 hover:text-brand"
+        >
+          <GlassesIcon crossedOut={visible} />
+        </button>
+      </div>
+    </FieldShell>
+  )
+}
+
 export function TextArea({
   label,
   error,

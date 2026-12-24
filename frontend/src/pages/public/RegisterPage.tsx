@@ -9,6 +9,7 @@ import {
   LoadError,
   Loading,
   MultiSelectField,
+  PasswordField,
   SelectField,
   SubmitButton,
   TextField,
@@ -146,10 +147,9 @@ export function RegisterPage() {
             <JobsField chosen={jobs} onChange={setJobs} error={jobsError} />
           </>
         )}
-        <TextField
+        <PasswordField
           label="Password"
           name="password"
-          type="password"
           autoComplete="new-password"
           required
           minLength={8}

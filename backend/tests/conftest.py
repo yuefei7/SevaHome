@@ -11,6 +11,10 @@ TEST_DATABASE_URL = os.environ.get(
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ["JWT_SECRET"] = "test-secret-that-is-long-enough-for-hs256"
 os.environ["COOKIE_SECURE"] = "false"
+os.environ["SITE_URL"] = "https://sewa.example"
+os.environ["LOG_EMAILS"] = "false"
+os.environ["BREVO_API_KEY"] = "test-key"
+os.environ["EMAIL_FROM"] = "hello@sewa.example"
 os.environ["CORS_ORIGINS"] = '["http://localhost:5173"]'
 
 import pytest  # noqa: E402

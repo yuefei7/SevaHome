@@ -1,7 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field, field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,6 +19,17 @@ class Settings(BaseSettings):
     # Header that the host's proxy always overwrites with the visitor's address.
     # Leave unset if there is no such proxy, because visitors could then fake it.
     client_ip_header: str | None = None
+    # Where visitors open the website, for links in emails. Render sets its own variable.
+    site_url: str = Field(
+        "http://localhost:5173", validation_alias=AliasChoices("SITE_URL", "RENDER_EXTERNAL_URL")
+    )
+    password_reset_minutes: int = 30
+    # Emails go out through Brevo's web API, because Render's free plan blocks SMTP.
+    brevo_api_key: str | None = None
+    email_from: str | None = None
+    # Print emails in the log instead of sending them. For development only, since
+    # anyone who can read the log could then use the links in them.
+    log_emails: bool = False
     # Folder with the built frontend. Unset in development, where Vite serves it.
     frontend_dir: Path | None = None
 

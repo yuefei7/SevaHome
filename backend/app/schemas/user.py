@@ -27,6 +27,15 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=128)
 
 
+class ForgotPassword(BaseModel):
+    email: Email
+
+
+class ResetPassword(BaseModel):
+    token: str = Field(min_length=1, max_length=100, description="From the link in the email")
+    password: NewPassword
+
+
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

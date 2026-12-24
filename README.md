@@ -18,6 +18,7 @@ domestic workers. FastAPI and PostgreSQL on the backend, React on the frontend.
 - The two sides of a booking can chat, and see when the other is online, typing or has read a message.
 - New requests, changes of status, messages and ID decisions appear at once, without reloading.
 - Administrators can see the list of users, check IDs, and add, edit or hide services.
+- Customers and workers who forget their password can get a link by email to choose a new one.
 - Each role can reach only its own pages and API routes.
 
 ## Set up
@@ -127,6 +128,21 @@ DATABASE_URL="paste-the-url-here" python -m app.create_admin --email admin@examp
 
 In Windows PowerShell, run `$env:DATABASE_URL="paste-the-url-here"` first, then the `python`
 command. Never commit that URL.
+
+### Password reset emails
+
+The site sends these through [Brevo](https://www.brevo.com), which has a free plan. Until it is set
+up, the "Forgot your password?" page says that emails cannot be sent.
+
+1. Create a Brevo account, and add and verify your email address under **Senders**.
+2. Create an API key under **SMTP & API**. It is a secret: never commit it or put it in a chat.
+3. In Render, open the `sewa-home` service, then **Environment**, and add `BREVO_API_KEY` with the
+   key and `EMAIL_FROM` with the verified address. Save, and let Render redeploy.
+
+If an email does not arrive, the service's log in Render says why Brevo refused it. If Brevo's
+**Authorized IPs** setting blocks the site, turn off blocking for API keys, because the free plan
+on Render has no fixed address. On your own computer, `LOG_EMAILS=true` in `.env` prints the emails
+in the API's terminal instead of sending them.
 
 On another host, set the variables listed in `render.yaml`. Set `CLIENT_IP_HEADER` only to a
 header that the host's proxy always overwrites, or visitors can get around the login limit.

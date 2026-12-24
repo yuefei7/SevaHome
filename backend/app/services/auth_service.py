@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import ForbiddenError, UnauthorizedError
-from app.core.security import hash_refresh_token, new_refresh_token, verify_password
+from app.core.security import hash_token, new_token, verify_password
 from app.models import RefreshToken, User
 
 
@@ -21,10 +21,10 @@ def authenticate(db: Session, email: str, password: str) -> User:
 
 def start_session(db: Session, user: User) -> tuple[RefreshToken, str]:
     """Save a new session. The raw refresh token is returned once and never stored."""
-    raw_token = new_refresh_token()
+    raw_token = new_token()
     session = RefreshToken(
         user_id=user.id,
-        token_hash=hash_refresh_token(raw_token),
+        token_hash=hash_token(raw_token),
         expires_at=datetime.now(UTC) + timedelta(days=get_settings().refresh_token_days),
     )
     db.add(session)
@@ -45,9 +45,7 @@ def _live_sessions():
 
 
 def find_session_by_token(db: Session, raw_token: str) -> RefreshToken | None:
-    return db.scalar(
-        _live_sessions().where(RefreshToken.token_hash == hash_refresh_token(raw_token))
-    )
+    return db.scalar(_live_sessions().where(RefreshToken.token_hash == hash_token(raw_token)))
 
 
 def find_session(db: Session, session_id: uuid.UUID, user_id: uuid.UUID) -> RefreshToken | None:
@@ -61,7 +59,7 @@ def end_session(db: Session, raw_token: str) -> uuid.UUID | None:
     session_id = db.scalar(
         update(RefreshToken)
         .where(
-            RefreshToken.token_hash == hash_refresh_token(raw_token),
+            RefreshToken.token_hash == hash_token(raw_token),
             RefreshToken.revoked_at.is_(None),
         )
         .values(revoked_at=datetime.now(UTC))
