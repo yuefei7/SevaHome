@@ -1,0 +1,289 @@
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from enum import StrEnum
+
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.dialects.postgresql import Range
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, joinedload, selectinload
+
+from app.core.errors import ConflictError, InvalidFieldError, NotFoundError
+from app.models import (
+    ACTIVE_STATUSES,
+    Booking,
+    BookingStatus,
+    BookingStatusHistory,
+    CustomerProfile,
+    ProviderProfile,
+    Role,
+    User,
+)
+from app.services import address_service, availability_service, provider_service
+from app.utils.nepal_time import nepal_date
+
+ANSWER_WITHIN = timedelta(hours=24)
+CUSTOMER_CANCELS_BEFORE = timedelta(hours=2)
+START_EARLY = timedelta(minutes=30)
+
+_SLOT_TAKEN = "That time is no longer free. Please choose another"
+
+
+class BookingAction(StrEnum):
+    ACCEPT = "accept"
+    REJECT = "reject"
+    CHOOSE_CASH = "choose-cash"
+    START = "start"
+    COMPLETE = "complete"
+    CONFIRM = "confirm"  # the customer agrees that the work was done
+    CANCEL = "cancel"
+
+
+@dataclass(frozen=True)
+class _Rule:
+    allowed: dict[Role, tuple[BookingStatus, ...]]
+    to: BookingStatus | None  # None if the status stays the same
+
+
+# Every change of status that a person can make. Anything else is refused.
+_S = BookingStatus
+_RULES = {
+    BookingAction.ACCEPT: _Rule({Role.PROVIDER: (_S.PENDING,)}, _S.ACCEPTED),
+    BookingAction.REJECT: _Rule({Role.PROVIDER: (_S.PENDING,)}, _S.REJECTED),
+    BookingAction.CHOOSE_CASH: _Rule({Role.CUSTOMER: (_S.ACCEPTED,)}, _S.CONFIRMED),
+    BookingAction.START: _Rule({Role.PROVIDER: (_S.CONFIRMED,)}, _S.IN_PROGRESS),
+    BookingAction.COMPLETE: _Rule({Role.PROVIDER: (_S.IN_PROGRESS,)}, _S.COMPLETED),
+    BookingAction.CONFIRM: _Rule({Role.CUSTOMER: (_S.COMPLETED,)}, None),
+    BookingAction.CANCEL: _Rule(
+        {
+            Role.CUSTOMER: (_S.PENDING, _S.ACCEPTED, _S.CONFIRMED),
+            Role.PROVIDER: (_S.ACCEPTED, _S.CONFIRMED),
+        },
+        _S.CANCELLED,
+    ),
+}
+
+
+def _problem(booking: Booking, role: Role, action: BookingAction) -> str | None:
+    """Why this person cannot do this now, or None if they can."""
+    if booking.status not in _RULES[action].allowed.get(role, ()):
+        return "This booking has changed or does not allow that. Reload it to see where it is now"
+    now = datetime.now(UTC)
+    if action == BookingAction.CONFIRM and booking.customer_confirmed_at:
+        return "You have already confirmed this work"
+    if action == BookingAction.START and now < booking.slot.lower - START_EARLY:
+        return "You can start this job from 30 minutes before its time"
+    if (
+        action == BookingAction.CANCEL
+        and role == Role.CUSTOMER
+        and now > booking.slot.lower - CUSTOMER_CANCELS_BEFORE
+    ):
+        return "Bookings can be cancelled up to 2 hours before they start"
+    return None
+
+
+def available_actions(booking: Booking, role: Role) -> list[BookingAction]:
+    return [action for action in BookingAction if _problem(booking, role, action) is None]
+
+
+def _set_status(
+    db: Session, booking: Booking, to: BookingStatus, user: User | None, reason: str = ""
+) -> None:
+    """Change the status and record it, in the caller's transaction."""
+    db.add(
+        BookingStatusHistory(
+            booking_id=booking.id,
+            from_status=booking.status,
+            to_status=to,
+            changed_by=user.id if user else None,
+            reason=reason,
+        )
+    )
+    booking.status = to
+
+
+def cancel_overdue(db: Session) -> None:
+    """Cancel requests that nobody answered in time, and accepted bookings whose start
+    came before the customer chose how to pay.
+
+    Called before bookings are read or made, so no background job is needed. That
+    matters on a free host, which puts the app to sleep.
+    """
+    now = datetime.now(UTC)
+    started = func.lower(Booking.slot) <= now
+    overdue = db.scalars(
+        select(Booking)
+        .where(
+            or_(
+                and_(
+                    Booking.status == BookingStatus.PENDING,
+                    or_(Booking.created_at <= now - ANSWER_WITHIN, started),
+                ),
+                and_(Booking.status == BookingStatus.ACCEPTED, started),
+            )
+        )
+        .with_for_update(skip_locked=True)
+        .execution_options(populate_existing=True)
+    ).all()
+    for booking in overdue:
+        reason = (
+            "The worker did not answer in time"
+            if booking.status == BookingStatus.PENDING
+            else "No payment method was chosen before the start time"
+        )
+        _set_status(db, booking, BookingStatus.CANCELLED, None, reason)
+    db.commit()
+
+
+def create(
+    db: Session,
+    user: User,
+    *,
+    provider_id: uuid.UUID,
+    category_id: uuid.UUID,
+    address_id: uuid.UUID,
+    start: datetime,
+    hours: int,
+    care_notes: str,
+) -> Booking:
+    cancel_overdue(db)
+    customer = user.customer_profile
+    address = address_service.get_saved(db, customer, address_id)
+    provider = provider_service.get_visible(db, provider_id)
+    # Requests for one provider take turns here. The exclusion constraint would stop a
+    # double booking anyway, but two inserts waiting on each other could deadlock.
+    provider_service.lock_profile(db, provider)
+
+    offered = next(
+        (s for s in provider.services if s.category_id == category_id and s.category.is_active),
+        None,
+    )
+    if offered is None:
+        raise ConflictError("This worker no longer offers that service")
+    if offered.category.is_care_service and len(care_notes) < 10:
+        raise InvalidFieldError(
+            "care_notes", "Tell the worker about the care needed and who to call in an emergency"
+        )
+    if care_notes and not offered.category.is_care_service:
+        raise InvalidFieldError("care_notes", "Care details are only for care services")
+
+    try:
+        day = nepal_date(start)
+    except OverflowError:
+        raise ConflictError(_SLOT_TAKEN) from None
+    slots = availability_service.free_slots(db, provider, day)
+    if not any(slot.start == start and hours <= slot.max_hours for slot in slots):
+        raise ConflictError(_SLOT_TAKEN)
+
+    booking = Booking(
+        customer_id=customer.id,
+        provider_id=provider.id,
+        category_id=category_id,
+        address_id=address.id,
+        slot=Range(start, start + timedelta(hours=hours)),
+        hours=hours,
+        price_paisa=offered.hourly_rate_paisa * hours,
+        care_notes=care_notes,
+    )
+    db.add(booking)
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        if exc.orig.diag.constraint_name != "ex_bookings_no_overlap":
+            raise
+        raise ConflictError(_SLOT_TAKEN) from exc
+    db.add(
+        BookingStatusHistory(
+            booking_id=booking.id, to_status=BookingStatus.PENDING, changed_by=user.id
+        )
+    )
+    db.commit()
+    return get(db, user, booking.id)
+
+
+def _own_bookings(user: User):
+    """The bookings this person is part of. Everyone else's do not exist for them."""
+    if user.role == Role.CUSTOMER:
+        return select(Booking).where(Booking.customer_id == user.customer_profile.id)
+    return select(Booking).where(Booking.provider_id == user.provider_profile.id)
+
+
+def _with_people(query):
+    return query.options(
+        joinedload(Booking.customer).joinedload(CustomerProfile.user),
+        joinedload(Booking.provider).joinedload(ProviderProfile.user),
+        joinedload(Booking.category),
+        joinedload(Booking.address),
+    )
+
+
+def list_page(
+    db: Session, user: User, is_open: bool | None, limit: int, offset: int
+) -> tuple[list[Booking], int]:
+    """Open bookings come soonest first, others latest first. Finished work stays open
+    for the customer until they confirm it."""
+    cancel_overdue(db)
+    query = _own_bookings(user)
+    still_open = Booking.status.in_(ACTIVE_STATUSES)
+    if user.role == Role.CUSTOMER:
+        still_open = or_(
+            still_open,
+            and_(
+                Booking.status == BookingStatus.COMPLETED,
+                Booking.customer_confirmed_at.is_(None),
+            ),
+        )
+    if is_open is not None:
+        query = query.where(still_open if is_open else ~still_open)
+
+    total = db.scalar(select(func.count()).select_from(query.subquery()))
+    start = func.lower(Booking.slot)
+    bookings = db.scalars(
+        _with_people(query)
+        .order_by(start if is_open else start.desc(), Booking.id)
+        .limit(limit)
+        .offset(offset)
+    ).all()
+    return list(bookings), total
+
+
+def get(db: Session, user: User, booking_id: uuid.UUID) -> Booking:
+    cancel_overdue(db)
+    booking = db.scalar(
+        _with_people(_own_bookings(user))
+        .where(Booking.id == booking_id)
+        .options(selectinload(Booking.history).joinedload(BookingStatusHistory.changed_by_user))
+        .execution_options(populate_existing=True)
+    )
+    if booking is None:
+        raise NotFoundError("Booking not found")
+    return booking
+
+
+def act(
+    db: Session, user: User, booking_id: uuid.UUID, action: BookingAction, reason: str
+) -> Booking:
+    cancel_overdue(db)
+    # Locked, so two changes at once cannot both start from the same status.
+    booking = db.scalar(
+        _own_bookings(user)
+        .where(Booking.id == booking_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if booking is None:
+        raise NotFoundError("Booking not found")
+    if problem := _problem(booking, user.role, action):
+        raise ConflictError(problem)
+    if action not in (BookingAction.REJECT, BookingAction.CANCEL):
+        reason = ""
+    elif action == BookingAction.CANCEL and user.role == Role.PROVIDER and len(reason) < 5:
+        raise InvalidFieldError("reason", "Tell the customer why you are cancelling")
+
+    if action == BookingAction.CONFIRM:
+        booking.customer_confirmed_at = datetime.now(UTC)
+    else:
+        _set_status(db, booking, _RULES[action].to, user, reason)
+    db.commit()
+    return get(db, user, booking.id)

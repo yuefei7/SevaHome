@@ -10,6 +10,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.models.base import Base, checked_enum
 
 if TYPE_CHECKING:
+    from app.models.availability import AvailabilityRule
     from app.models.service import ProviderService
     from app.models.user import User
 
@@ -54,4 +55,7 @@ class ProviderProfile(Base):
     user: Mapped[User] = relationship(back_populates="provider_profile")
     services: Mapped[list[ProviderService]] = relationship(
         back_populates="provider", cascade="all, delete-orphan", passive_deletes=True
+    )
+    availability: Mapped[list[AvailabilityRule]] = relationship(
+        cascade="all, delete-orphan", passive_deletes=True, order_by="AvailabilityRule.weekday"
     )

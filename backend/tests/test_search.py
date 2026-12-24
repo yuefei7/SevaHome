@@ -46,7 +46,8 @@ def test_public_profile_has_no_contact_details(client, workers):
     profile = client.get(f"/providers/{found['id']}").json()
     assert profile == found
     assert set(profile) == {
-        "id", "full_name", "bio", "years_experience", "district", "photo_url", "services"
+        "id", "full_name", "bio", "years_experience", "district", "photo_url", "services",
+        "availability",
     }  # fmt: skip
 
 

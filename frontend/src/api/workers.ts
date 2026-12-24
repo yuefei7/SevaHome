@@ -1,4 +1,5 @@
 import type { District } from './auth'
+import type { WorkingDay } from './availability'
 import { api } from './client'
 import type { ProviderService } from './services'
 
@@ -11,6 +12,8 @@ export interface Worker {
   district: District
   photo_url: string | null
   services: ProviderService[]
+  /** Usual working hours. Weekdays that are missing are days off. */
+  availability: WorkingDay[]
 }
 
 export interface WorkerFilters {
@@ -18,6 +21,7 @@ export interface WorkerFilters {
   category?: string
   district?: string
   max_rate_paisa?: number
+  date?: string
   limit: number
   offset: number
 }

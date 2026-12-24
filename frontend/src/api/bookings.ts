@@ -1,0 +1,66 @@
+import type { Address } from './addresses'
+import type { District, Role } from './auth'
+import { api } from './client'
+import type { Category } from './services'
+
+export type BookingStatus =
+  | 'pending'
+  | 'accepted'
+  | 'rejected'
+  | 'confirmed'
+  | 'in_progress'
+  | 'completed'
+  | 'cancelled'
+
+export type BookingAction =
+  | 'accept'
+  | 'reject'
+  | 'choose-cash'
+  | 'start'
+  | 'complete'
+  | 'confirm'
+  | 'cancel'
+
+/** Fields that are null are hidden from this person at this point. */
+export interface Booking {
+  id: string
+  status: BookingStatus
+  category: Category
+  start: string
+  end: string
+  hours: number
+  price_paisa: number
+  provider_id: string
+  provider_name: string
+  customer_name: string
+  district: District
+  address: Address | null
+  care_notes: string | null
+  other_phone: string | null
+  customer_confirmed_at: string | null
+  created_at: string
+  /** What the signed-in person can do now. The API decides, so no rules are repeated here. */
+  actions: BookingAction[]
+}
+
+export interface BookingDetail extends Booking {
+  history: { status: BookingStatus; at: string; by: Role | null; reason: string }[]
+}
+
+export interface NewBooking {
+  provider_id: string
+  category_id: string
+  address_id: string
+  start: string
+  hours: number
+  care_notes: string
+}
+
+export const createBooking = async (booking: NewBooking) =>
+  (await api.post<BookingDetail>('/bookings', booking)).data
+export const listBookings = async (params: { open: boolean; limit: number; offset: number }) =>
+  (await api.get<{ items: Booking[]; total: number }>('/bookings', { params })).data
+export const getBooking = async (id: string) =>
+  (await api.get<BookingDetail>(`/bookings/${encodeURIComponent(id)}`)).data
+export const actOnBooking = async (id: string, action: BookingAction, reason = '') =>
+  (await api.post<BookingDetail>(`/bookings/${id}/${action}`, { reason })).data

@@ -7,7 +7,7 @@ from app.models import AdminActivityLog
 
 
 def test_migration_adds_the_ten_starting_categories(alembic_config):
-    command.downgrade(alembic_config, "-1")
+    command.downgrade(alembic_config, "b230bf931c4b")
     command.upgrade(alembic_config, "head")
     with engine.connect() as connection:
         rows = connection.execute(

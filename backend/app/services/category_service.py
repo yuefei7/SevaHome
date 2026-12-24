@@ -100,6 +100,8 @@ def delete(db: Session, admin: User, category_id: uuid.UUID) -> None:
     except IntegrityError as exc:
         # The foreign key decides, so a provider adding it at this moment is safe.
         db.rollback()
-        raise ConflictError("Workers offer this service. Hide it instead of deleting it") from exc
+        raise ConflictError(
+            "This service has workers or bookings. Hide it instead of deleting it"
+        ) from exc
     admin_log_service.record(db, admin, "category.delete", _TABLE, category_id, name=name)
     db.commit()

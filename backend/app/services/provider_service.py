@@ -1,4 +1,5 @@
 import uuid
+from datetime import date
 
 from fastapi import UploadFile
 from sqlalchemy import func, or_, select
@@ -15,6 +16,7 @@ from app.models import (
     VerificationStatus,
 )
 from app.schemas.service import OfferedService
+from app.services import availability_service
 from app.utils.files import read_photo
 
 
@@ -110,7 +112,8 @@ def _visible_providers():
 
 def _with_services(query):
     return query.options(
-        selectinload(ProviderProfile.services).joinedload(ProviderService.category)
+        selectinload(ProviderProfile.services).joinedload(ProviderService.category),
+        selectinload(ProviderProfile.availability),
     )
 
 
@@ -121,11 +124,13 @@ def search(
     category: str | None,
     district: District | None,
     max_rate_paisa: int | None,
+    day: date | None,
     limit: int,
     offset: int,
 ) -> tuple[list[ProviderProfile], int]:
     """Find providers, cheapest first. With a category, the price limit and the order
-    use the rate for that category, otherwise the provider's lowest rate."""
+    use the rate for that category, otherwise the provider's lowest rate. With a day,
+    only providers who still have a free hour on it."""
     lowest = (
         select(
             ProviderService.provider_id,
@@ -144,6 +149,8 @@ def search(
         query = query.where(lowest.c.rate <= max_rate_paisa)
     if district is not None:
         query = query.where(ProviderProfile.district == district)
+    if day is not None:
+        query = query.where(availability_service.has_free_hour(day))
     if text:
         query = query.where(
             or_(

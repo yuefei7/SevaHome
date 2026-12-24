@@ -1,0 +1,67 @@
+import uuid
+from datetime import datetime
+
+from pydantic import AwareDatetime, BaseModel, Field
+
+from app.models import BookingStatus, District, Role
+from app.schemas.customer import AddressOut
+from app.schemas.fields import CareNotes, OptionalReason
+from app.schemas.service import CategoryOut
+from app.services.availability_service import MAX_HOURS
+from app.services.booking_service import BookingAction
+
+
+class BookingCreate(BaseModel):
+    provider_id: uuid.UUID
+    category_id: uuid.UUID
+    address_id: uuid.UUID
+    start: AwareDatetime = Field(description="One of the start times from /providers/{id}/slots")
+    hours: int = Field(ge=1, le=MAX_HOURS)
+    care_notes: CareNotes = Field(
+        default="", description="Needed for care services, and accepted only for them"
+    )
+
+
+class ActionRequest(BaseModel):
+    reason: OptionalReason = Field(
+        default="", description="Needed when a provider cancels. Kept only for reject and cancel"
+    )
+
+
+class StatusChangeOut(BaseModel):
+    status: BookingStatus
+    at: datetime
+    by: Role | None = Field(description="Null if it happened automatically")
+    reason: str
+
+
+class BookingOut(BaseModel):
+    """A booking as one of its two sides sees it. Fields that are null are hidden from
+    this person at this point."""
+
+    id: uuid.UUID
+    status: BookingStatus
+    category: CategoryOut
+    start: datetime
+    end: datetime
+    hours: int
+    price_paisa: int
+    provider_id: uuid.UUID
+    provider_name: str
+    customer_name: str
+    district: District
+    address: AddressOut | None
+    care_notes: str | None
+    other_phone: str | None = Field(description="Phone number of the other side")
+    customer_confirmed_at: datetime | None
+    created_at: datetime
+    actions: list[BookingAction] = Field(description="What this person can do now")
+
+
+class BookingDetailOut(BookingOut):
+    history: list[StatusChangeOut]
+
+
+class BookingPage(BaseModel):
+    items: list[BookingOut]
+    total: int

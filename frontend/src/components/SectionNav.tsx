@@ -14,7 +14,8 @@ export function SectionNav({ label, sections }: { label: string; sections: Secti
           <NavLink
             key={to}
             to={to}
-            end
+            // Pages below a section keep it marked, but /provider is above all the others.
+            end={to.lastIndexOf('/') === 0}
             className="border-b-3 border-transparent px-3 py-3.5 font-semibold whitespace-nowrap text-neutral-600 -outline-offset-2 hover:text-charcoal aria-[current=page]:border-brand aria-[current=page]:text-brand"
           >
             {label}

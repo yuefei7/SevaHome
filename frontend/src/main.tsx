@@ -9,7 +9,11 @@ import './index.css'
 import { AdminDashboard } from './pages/admin/AdminDashboard'
 import { CategoriesPage } from './pages/admin/CategoriesPage'
 import { VerificationsPage } from './pages/admin/VerificationsPage'
+import { BookingPage } from './pages/bookings/BookingPage'
+import { BookingsPage } from './pages/bookings/BookingsPage'
+import { BookPage } from './pages/customer/BookPage'
 import { CustomerDashboard } from './pages/customer/CustomerDashboard'
+import { MyAvailabilityPage } from './pages/provider/MyAvailabilityPage'
 import { MyServicesPage } from './pages/provider/MyServicesPage'
 import { MyVerificationPage } from './pages/provider/MyVerificationPage'
 import { ProviderDashboard } from './pages/provider/ProviderDashboard'
@@ -20,8 +24,15 @@ import { RegisterPage } from './pages/public/RegisterPage'
 import { WorkerPage } from './pages/public/WorkerPage'
 import { WorkersPage } from './pages/public/WorkersPage'
 
+const CUSTOMER_SECTIONS = [
+  { to: '/customer', label: 'Profile' },
+  { to: '/customer/bookings', label: 'Bookings' },
+]
+
 const PROVIDER_SECTIONS = [
   { to: '/provider', label: 'Profile' },
+  { to: '/provider/bookings', label: 'Bookings' },
+  { to: '/provider/availability', label: 'Working hours' },
   { to: '/provider/services', label: 'Services and prices' },
   { to: '/provider/verification', label: 'ID check' },
 ]
@@ -46,10 +57,18 @@ createRoot(document.getElementById('root')!).render(
               <Route path="register" element={<RegisterPage />} />
             </Route>
             <Route element={<RequireRole role="customer" />}>
+              <Route path="workers/:id/book" element={<BookPage />} />
+            </Route>
+            <Route element={<RequireRole role="customer" sections={CUSTOMER_SECTIONS} />}>
               <Route path="customer" element={<CustomerDashboard />} />
+              <Route path="customer/bookings" element={<BookingsPage />} />
+              <Route path="customer/bookings/:id" element={<BookingPage />} />
             </Route>
             <Route element={<RequireRole role="provider" sections={PROVIDER_SECTIONS} />}>
               <Route path="provider" element={<ProviderDashboard />} />
+              <Route path="provider/bookings" element={<BookingsPage />} />
+              <Route path="provider/bookings/:id" element={<BookingPage />} />
+              <Route path="provider/availability" element={<MyAvailabilityPage />} />
               <Route path="provider/services" element={<MyServicesPage />} />
               <Route path="provider/verification" element={<MyVerificationPage />} />
             </Route>
