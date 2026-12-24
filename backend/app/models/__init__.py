@@ -20,7 +20,7 @@ from app.models.file import StoredFile
 from app.models.notification import Notification, NotificationType
 from app.models.provider import District, ProviderProfile, VerificationStatus
 from app.models.service import ProviderService, ServiceCategory
-from app.models.user import RefreshToken, Role, User
+from app.models.user import PasswordResetToken, RefreshToken, Role, User
 
 __all__ = [
     "ACTIVE_STATUSES",
@@ -38,6 +38,7 @@ __all__ = [
     "Message",
     "Notification",
     "NotificationType",
+    "PasswordResetToken",
     "ProviderProfile",
     "ProviderService",
     "ProviderVerification",

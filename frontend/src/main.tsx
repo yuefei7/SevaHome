@@ -21,10 +21,12 @@ import { MyAvailabilityPage } from './pages/provider/MyAvailabilityPage'
 import { MyServicesPage } from './pages/provider/MyServicesPage'
 import { MyVerificationPage } from './pages/provider/MyVerificationPage'
 import { ProviderDashboard } from './pages/provider/ProviderDashboard'
+import { ForgotPasswordPage } from './pages/public/ForgotPasswordPage'
 import { HomePage } from './pages/public/HomePage'
 import { LoginPage } from './pages/public/LoginPage'
 import { NotFoundPage } from './pages/public/NotFoundPage'
 import { RegisterPage } from './pages/public/RegisterPage'
+import { ResetPasswordPage } from './pages/public/ResetPasswordPage'
 import { WorkerPage } from './pages/public/WorkerPage'
 import { WorkersPage } from './pages/public/WorkersPage'
 
@@ -59,7 +61,9 @@ createRoot(document.getElementById('root')!).render(
               <Route index element={<HomePage />} />
               <Route path="workers" element={<WorkersPage />} />
               <Route path="workers/:id" element={<WorkerPage />} />
+              <Route path="reset-password" element={<ResetPasswordPage />} />
               <Route element={<GuestOnly />}>
+                <Route path="forgot-password" element={<ForgotPasswordPage />} />
                 <Route path="login" element={<LoginPage />} />
                 <Route path="register" element={<RegisterPage />} />
               </Route>

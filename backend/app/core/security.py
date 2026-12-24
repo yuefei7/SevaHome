@@ -52,10 +52,11 @@ def decode_access_token(token: str) -> tuple[uuid.UUID, uuid.UUID] | None:
         return None
 
 
-def new_refresh_token() -> str:
+def new_token() -> str:
     return secrets.token_urlsafe(32)
 
 
-def hash_refresh_token(token: str) -> str:
-    """Refresh tokens are long and random, so a plain SHA-256 is enough to store them."""
+def hash_token(token: str) -> str:
+    """For refresh and password reset tokens. They are long and random, so a plain
+    SHA-256 is enough to store them."""
     return hashlib.sha256(token.encode()).hexdigest()

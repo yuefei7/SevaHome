@@ -1,24 +1,31 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Cookie, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import UnauthorizedError
-from app.core.rate_limit import LOGIN_LIMIT, REGISTER_LIMIT, limiter
+from app.core.rate_limit import (
+    LOGIN_LIMIT,
+    PASSWORD_RESET_LIMIT,
+    REGISTER_LIMIT,
+    limiter,
+)
 from app.core.security import create_access_token
 from app.dependencies.auth import CurrentSession, CurrentUser
 from app.dependencies.database import DbSession
 from app.models import RefreshToken, User
 from app.schemas.user import (
     CustomerRegister,
+    ForgotPassword,
     LoginRequest,
     ProviderRegister,
+    ResetPassword,
     TicketOut,
     TokenOut,
     UserOut,
 )
-from app.services import auth_service, user_service
+from app.services import auth_service, email_service, password_reset_service, user_service
 from app.websocket.manager import manager
 from app.websocket.tickets import tickets
 
@@ -97,6 +104,33 @@ def logout(response: Response, db: DbSession, refresh_token: RefreshCookie = Non
     if refresh_token and (session_id := auth_service.end_session(db, refresh_token)):
         manager.close_session(session_id)
     response.delete_cookie(REFRESH_COOKIE, **_cookie_options())
+
+
+@router.post("/forgot-password", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit(PASSWORD_RESET_LIMIT)
+def forgot_password(
+    request: Request,
+    response: Response,
+    data: ForgotPassword,
+    db: DbSession,
+    background: BackgroundTasks,
+) -> None:
+    """Email a link for choosing a new password. The answer is the same whether or not
+    the account exists."""
+    email_service.require_email()
+    if token := password_reset_service.create_token(db, data.email):
+        # Sent after the response, so its timing does not show that the account exists.
+        background.add_task(password_reset_service.send_link, data.email, token)
+
+
+@router.post("/reset-password", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit(PASSWORD_RESET_LIMIT)
+def reset_password(
+    request: Request, response: Response, data: ResetPassword, db: DbSession
+) -> None:
+    """Set a new password with the token from the email, and end every open session."""
+    for session_id in password_reset_service.reset_password(db, data.token, data.password):
+        manager.close_session(session_id)
 
 
 @router.post("/ws-ticket")
