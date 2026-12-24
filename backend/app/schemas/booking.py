@@ -4,6 +4,7 @@ from datetime import datetime
 from pydantic import AwareDatetime, BaseModel, Field
 
 from app.models import BookingStatus, District, PaymentMethod, Role
+from app.schemas.complaint import ComplaintOut
 from app.schemas.customer import AddressOut
 from app.schemas.fields import CareNotes, OptionalReason
 from app.schemas.payment import PaymentOut
@@ -70,6 +71,26 @@ class BookingOut(BaseModel):
 class BookingDetailOut(BookingOut):
     history: list[StatusChangeOut]
     conversation_id: uuid.UUID
+    complaints: list[ComplaintOut] = Field(description="This person's own complaints")
+    can_complain: bool
+
+
+class AdminBookingOut(BaseModel):
+    id: uuid.UUID
+    status: BookingStatus
+    service: str
+    customer_name: str
+    provider_name: str
+    district: District
+    start: datetime
+    end: datetime
+    price_paisa: int
+    created_at: datetime
+
+
+class AdminBookingPage(BaseModel):
+    items: list[AdminBookingOut]
+    total: int
 
 
 class BookingPage(BaseModel):

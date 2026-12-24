@@ -29,6 +29,7 @@ from app.models.user import User
 
 if TYPE_CHECKING:
     from app.models.chat import Conversation
+    from app.models.complaint import Complaint
     from app.models.payment import Payment
     from app.models.review import Review
 
@@ -113,6 +114,10 @@ class Booking(Base):
         back_populates="booking", order_by="Payment.created_at"
     )
     review: Mapped[Review | None] = relationship(back_populates="booking")
+    # From both sides. Neither may learn of the other's.
+    complaints: Mapped[list[Complaint]] = relationship(
+        back_populates="booking", order_by="Complaint.created_at"
+    )
 
     @hybrid_property
     def is_open(self) -> bool:

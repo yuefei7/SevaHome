@@ -7,11 +7,15 @@ import { GuestOnly, RequireRole } from './auth/routes'
 import { Layout } from './components/Layout'
 import './index.css'
 import { LiveProvider } from './live/LiveContext'
-import { AdminDashboard } from './pages/admin/AdminDashboard'
+import { ActivityPage } from './pages/admin/ActivityPage'
+import { AllBookingsPage } from './pages/admin/AllBookingsPage'
 import { CategoriesPage } from './pages/admin/CategoriesPage'
 import { CommissionPage } from './pages/admin/CommissionPage'
+import { ComplaintsPage } from './pages/admin/ComplaintsPage'
+import { OverviewPage } from './pages/admin/OverviewPage'
 import { PaymentsPage } from './pages/admin/PaymentsPage'
 import { ReviewsPage } from './pages/admin/ReviewsPage'
+import { UsersPage } from './pages/admin/UsersPage'
 import { VerificationsPage } from './pages/admin/VerificationsPage'
 import { BookingPage } from './pages/bookings/BookingPage'
 import { BookingsPage } from './pages/bookings/BookingsPage'
@@ -50,12 +54,16 @@ const PROVIDER_SECTIONS = [
 ]
 
 const ADMIN_SECTIONS = [
-  { to: '/admin', label: 'Users' },
+  { to: '/admin', label: 'Overview' },
+  { to: '/admin/users', label: 'Users' },
   { to: '/admin/verifications', label: 'ID checks' },
-  { to: '/admin/services', label: 'Services' },
+  { to: '/admin/complaints', label: 'Complaints' },
+  { to: '/admin/bookings', label: 'Bookings' },
   { to: '/admin/payments', label: 'Payments' },
   { to: '/admin/commission', label: 'Commission' },
   { to: '/admin/reviews', label: 'Reviews' },
+  { to: '/admin/services', label: 'Services' },
+  { to: '/admin/activity', label: 'Activity' },
 ]
 
 createRoot(document.getElementById('root')!).render(
@@ -101,7 +109,11 @@ createRoot(document.getElementById('root')!).render(
                 <Route path="provider/verification" element={<MyVerificationPage />} />
               </Route>
               <Route element={<RequireRole role="admin" sections={ADMIN_SECTIONS} />}>
-                <Route path="admin" element={<AdminDashboard />} />
+                <Route path="admin" element={<OverviewPage />} />
+                <Route path="admin/users" element={<UsersPage />} />
+                <Route path="admin/complaints" element={<ComplaintsPage />} />
+                <Route path="admin/bookings" element={<AllBookingsPage />} />
+                <Route path="admin/activity" element={<ActivityPage />} />
                 <Route path="admin/verifications" element={<VerificationsPage />} />
                 <Route path="admin/services" element={<CategoriesPage />} />
                 <Route path="admin/payments" element={<PaymentsPage />} />

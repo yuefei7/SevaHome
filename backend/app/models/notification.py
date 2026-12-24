@@ -21,6 +21,7 @@ class NotificationType(StrEnum):
     WORK_CONFIRMED = "work_confirmed"
     PAYMENT_RECEIVED = "payment_received"
     REVIEW_RECEIVED = "review_received"
+    COMPLAINT_ANSWERED = "complaint_answered"
     ID_APPROVED = "id_approved"
     ID_REJECTED = "id_rejected"
 

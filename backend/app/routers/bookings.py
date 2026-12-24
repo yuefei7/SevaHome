@@ -14,11 +14,12 @@ from app.schemas.booking import (
     BookingPage,
     StatusChangeOut,
 )
+from app.schemas.complaint import ComplaintOut
 from app.schemas.customer import AddressOut
 from app.schemas.payment import PaymentOut
 from app.schemas.review import ReviewCreate, ReviewOut
 from app.schemas.service import CategoryOut
-from app.services import booking_service, payment_service, review_service
+from app.services import booking_service, complaint_service, payment_service, review_service
 from app.services.booking_service import BookingAction
 
 router = APIRouter(prefix="/bookings", tags=["Bookings"])
@@ -59,7 +60,7 @@ def _to_out(booking: Booking, user: User) -> BookingOut:
     )
 
 
-def _to_detail(booking: Booking, user: User) -> BookingDetailOut:
+def to_detail(booking: Booking, user: User) -> BookingDetailOut:
     return BookingDetailOut(
         **_to_out(booking, user).model_dump(),
         history=[
@@ -72,13 +73,15 @@ def _to_detail(booking: Booking, user: User) -> BookingDetailOut:
             for change in booking.history
         ],
         conversation_id=booking.conversation.id,
+        complaints=[ComplaintOut.model_validate(c) for c in complaint_service.own(booking, user)],
+        can_complain=complaint_service.can_complain(booking, user),
     )
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 def create_booking(data: BookingCreate, user: CustomerUser, db: DbSession) -> BookingDetailOut:
     """Ask a provider to come at a time they are free. The price is fixed now."""
-    return _to_detail(booking_service.create(db, user, **data.model_dump()), user)
+    return to_detail(booking_service.create(db, user, **data.model_dump()), user)
 
 
 @router.get("")
@@ -98,7 +101,7 @@ def list_bookings(
 
 @router.get("/{booking_id}")
 def get_booking(booking_id: uuid.UUID, user: CustomerOrProvider, db: DbSession) -> BookingDetailOut:
-    return _to_detail(booking_service.get(db, user, booking_id), user)
+    return to_detail(booking_service.get(db, user, booking_id), user)
 
 
 @router.post("/{booking_id}/review", status_code=status.HTTP_201_CREATED)
@@ -106,7 +109,7 @@ def review_booking(
     booking_id: uuid.UUID, data: ReviewCreate, user: CustomerUser, db: DbSession
 ) -> BookingDetailOut:
     """Rate the work, once for each booking, after confirming that it was done."""
-    return _to_detail(review_service.create(db, user, booking_id, **data.model_dump()), user)
+    return to_detail(review_service.create(db, user, booking_id, **data.model_dump()), user)
 
 
 # Below the review route, so that "review" is not read as an action.
@@ -120,4 +123,4 @@ def act_on_booking(
 ) -> BookingDetailOut:
     """Move a booking on. Its `actions` field lists what the signed-in person can do now."""
     reason = data.reason if data else ""
-    return _to_detail(booking_service.act(db, user, booking_id, action, reason), user)
+    return to_detail(booking_service.act(db, user, booking_id, action, reason), user)

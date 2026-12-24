@@ -29,6 +29,7 @@ import {
 import { useLoad } from '../../lib/useLoad'
 import { useVisible } from '../../lib/useVisible'
 import { useLiveEvents } from '../../live/LiveContext'
+import { ComplaintSection } from './ComplaintSection'
 import { PaymentChoice, paymentText } from './Payment'
 import { ReviewSection } from './ReviewSection'
 import { STATUS_LABELS, StatusBadge } from './StatusBadge'
@@ -40,7 +41,11 @@ export function BookingPage() {
   useLiveEvents((event) => {
     if (
       event.type === 'connected' ||
-      (event.type === 'booking.status_changed' && event.booking_id === id)
+      (event.type === 'booking.status_changed' && event.booking_id === id) ||
+      // Such as the answer to a report, which only its sender hears of.
+      (event.type === 'notification.new' &&
+        'booking_id' in event.notification.payload &&
+        event.notification.payload.booking_id === id)
     ) {
       refresh()
     }
@@ -222,6 +227,8 @@ function Details({
           ))}
         </ol>
       </section>
+
+      <ComplaintSection booking={booking} onChange={onChange} />
     </div>
   )
 }

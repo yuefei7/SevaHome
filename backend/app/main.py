@@ -13,6 +13,7 @@ from app.routers import (
     admin,
     auth,
     bookings,
+    complaints,
     conversations,
     customers,
     notifications,
@@ -26,7 +27,7 @@ from app.routers import (
 app = FastAPI(
     title="Sewa Home API",
     description="Home service marketplace for Kathmandu Valley.",
-    version="0.5.0",
+    version="0.6.0",
     # Upload routes set their own, larger limit.
     max_body_size=1024 * 1024,
 )
@@ -72,6 +73,7 @@ for module in (
     services,
     providers,
     bookings,
+    complaints,
     payments,
     conversations,
     notifications,

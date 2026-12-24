@@ -14,6 +14,7 @@ from app.models.file import StoredFile
 
 if TYPE_CHECKING:
     from app.models.provider import ProviderProfile
+    from app.models.user import User
 
 
 class DocumentType(StrEnum):
@@ -73,10 +74,12 @@ class AdminActivityLog(Base):
     """What an administrator did, and to which row."""
 
     __tablename__ = "admin_activity_logs"
-    __table_args__ = (Index(None, "admin_id", "created_at"),)
+    __table_args__ = (Index(None, "admin_id", "created_at"), Index(None, "created_at"))
 
     admin_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     action: Mapped[str] = mapped_column(String(50))
     target_table: Mapped[str] = mapped_column(String(50))
     target_id: Mapped[uuid.UUID]
     details: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+
+    admin: Mapped[User] = relationship()

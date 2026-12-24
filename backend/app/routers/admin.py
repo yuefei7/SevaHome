@@ -6,6 +6,11 @@ from fastapi import APIRouter, Depends, Query, Response, status
 from app.dependencies.auth import AdminUser, require_role
 from app.dependencies.database import DbSession
 from app.models import (
+    AdminActivityLog,
+    Booking,
+    BookingStatus,
+    Complaint,
+    ComplaintStatus,
     Payment,
     PaymentStatus,
     ProviderVerification,
@@ -15,7 +20,16 @@ from app.models import (
     ServiceCategory,
     VerificationStatus,
 )
+from app.schemas.admin import ActivityOut, ActivityPage, AnalyticsOut, Suspension
+from app.schemas.booking import AdminBookingOut, AdminBookingPage
 from app.schemas.commission import CommissionPaid, WorkerCommissionOut, WorkerCommissionPage
+from app.schemas.complaint import (
+    AdminComplaintOut,
+    AdminComplaintPage,
+    ComplaintAnswered,
+    ComplaintBooking,
+    ComplaintOut,
+)
 from app.schemas.payment import AdminPaymentOut, AdminPaymentPage, PaymentOut
 from app.schemas.review import AdminReviewOut, AdminReviewPage, ReviewOut, ReviewVisibility
 from app.schemas.service import AdminCategoryOut, CategoryCreate, CategoryOut, CategoryUpdate
@@ -27,19 +41,33 @@ from app.schemas.verification import (
     VerificationOut,
 )
 from app.services import (
+    admin_log_service,
+    analytics_service,
+    booking_service,
     category_service,
     commission_service,
+    complaint_service,
     payment_service,
     review_service,
+    suspension_service,
     user_service,
     verification_service,
 )
 from app.services.commission_service import WorkerCommission
+from app.websocket.manager import manager
 
 # Every route added to this router is admin-only.
 router = APIRouter(
     prefix="/admin", tags=["Admin"], dependencies=[Depends(require_role(Role.ADMIN))]
 )
+
+
+SearchText = Annotated[str | None, Query(max_length=100)]
+
+
+def _clean(text: str | None) -> str | None:
+    """PostgreSQL cannot hold a NUL character, so one can never match."""
+    return (text or "").replace("\x00", "").strip() or None
 
 
 @router.get("/users")
@@ -50,11 +78,123 @@ def list_users(
         VerificationStatus | None,
         Query(description="Only providers whose ID check is at this stage"),
     ] = None,
+    is_active: Annotated[bool | None, Query(alias="active")] = None,
+    q: SearchText = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> UserPage:
-    users, total = user_service.list_users(db, role, verification_status, limit, offset)
+    """Everyone with an account, newest first. `q` looks in names, emails and phone numbers."""
+    users, total = user_service.list_users(
+        db, role, verification_status, is_active, _clean(q), limit, offset
+    )
     return UserPage(items=[UserOut.model_validate(user) for user in users], total=total)
+
+
+@router.patch("/users/{user_id}/suspend")
+def suspend_user(user_id: uuid.UUID, data: Suspension, admin: AdminUser, db: DbSession) -> UserOut:
+    """Suspend a customer or worker, or let them back in. Suspending signs them out and
+    cancels their bookings that have not started. Those do not come back."""
+    if data.is_suspended:
+        user, ended = suspension_service.suspend(db, admin, user_id, data.reason)
+        for session_id in ended:
+            manager.close_session(session_id)
+    else:
+        user = suspension_service.reactivate(db, admin, user_id)
+    return UserOut.model_validate(user)
+
+
+def _booking_out(booking: Booking) -> AdminBookingOut:
+    return AdminBookingOut(
+        id=booking.id,
+        status=booking.status,
+        service=booking.category.name,
+        customer_name=booking.customer.full_name,
+        provider_name=booking.provider.full_name,
+        district=booking.address.district,
+        start=booking.slot.lower,
+        end=booking.slot.upper,
+        price_paisa=booking.price_paisa,
+        created_at=booking.created_at,
+    )
+
+
+@router.get("/bookings")
+def list_bookings(
+    db: DbSession,
+    status: BookingStatus | None = None,
+    q: SearchText = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+) -> AdminBookingPage:
+    """Every booking, latest request first. `q` looks in the names of both sides."""
+    rows, total = booking_service.list_all(db, status, _clean(q), limit, offset)
+    return AdminBookingPage(items=[_booking_out(row) for row in rows], total=total)
+
+
+def _complaint_out(complaint: Complaint) -> AdminComplaintOut:
+    raised_by = complaint.raised_by_user
+    about = complaint_service.other_side(complaint)
+    return AdminComplaintOut(
+        **ComplaintOut.model_validate(complaint).model_dump(),
+        raised_by=UserOut.model_validate(raised_by),
+        about=UserOut.model_validate(about),
+        booking=ComplaintBooking(
+            id=complaint.booking.id,
+            status=complaint.booking.status,
+            service=complaint.booking.category.name,
+            start=complaint.booking.slot.lower,
+        ),
+    )
+
+
+@router.get("/complaints")
+def list_complaints(
+    db: DbSession,
+    status: ComplaintStatus = ComplaintStatus.OPEN,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+) -> AdminComplaintPage:
+    """Complaints about bookings. Open ones come longest wait first, others latest first."""
+    rows, total = complaint_service.list_page(db, status, limit, offset)
+    return AdminComplaintPage(items=[_complaint_out(row) for row in rows], total=total)
+
+
+@router.patch("/complaints/{complaint_id}")
+def answer_complaint(
+    complaint_id: uuid.UUID, data: ComplaintAnswered, admin: AdminUser, db: DbSession
+) -> AdminComplaintOut:
+    """Close a complaint. Only the person who sent it gets the answer."""
+    return _complaint_out(
+        complaint_service.answer(db, admin, complaint_id, data.status, data.answer)
+    )
+
+
+@router.get("/analytics")
+def get_analytics(db: DbSession) -> AnalyticsOut:
+    """Totals for the whole site, and the last 30 days."""
+    return analytics_service.summary(db)
+
+
+def _activity_out(entry: AdminActivityLog, target: str | None) -> ActivityOut:
+    return ActivityOut(
+        id=entry.id,
+        admin_email=entry.admin.email,
+        action=entry.action,
+        target=target,
+        details=entry.details,
+        created_at=entry.created_at,
+    )
+
+
+@router.get("/logs")
+def list_activity(
+    db: DbSession,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+) -> ActivityPage:
+    """What administrators did, latest first."""
+    rows, total = admin_log_service.list_page(db, limit, offset)
+    return ActivityPage(items=[_activity_out(*row) for row in rows], total=total)
 
 
 def _category_out(category: ServiceCategory, provider_count: int) -> AdminCategoryOut:
