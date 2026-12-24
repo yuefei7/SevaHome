@@ -5,7 +5,13 @@ from fastapi import APIRouter, Depends, Query, Response, status
 
 from app.dependencies.auth import AdminUser, require_role
 from app.dependencies.database import DbSession
-from app.models import ProviderVerification, ReviewStatus, Role, ServiceCategory
+from app.models import (
+    ProviderVerification,
+    ReviewStatus,
+    Role,
+    ServiceCategory,
+    VerificationStatus,
+)
 from app.schemas.service import AdminCategoryOut, CategoryCreate, CategoryOut, CategoryUpdate
 from app.schemas.user import UserOut, UserPage
 from app.schemas.verification import (
@@ -26,10 +32,14 @@ router = APIRouter(
 def list_users(
     db: DbSession,
     role: Role | None = None,
+    verification_status: Annotated[
+        VerificationStatus | None,
+        Query(description="Only providers whose ID check is at this stage"),
+    ] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> UserPage:
-    users, total = user_service.list_users(db, role, limit, offset)
+    users, total = user_service.list_users(db, role, verification_status, limit, offset)
     return UserPage(items=[UserOut.model_validate(user) for user in users], total=total)
 
 

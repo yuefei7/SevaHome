@@ -1,5 +1,6 @@
 import type { District, Role, User } from './auth'
 import { api } from './client'
+import type { VerificationStatus } from './profiles'
 import type { Category } from './services'
 import type { ReviewStatus, Verification } from './verification'
 
@@ -8,7 +9,12 @@ export interface UserPage {
   total: number
 }
 
-export const listUsers = async (params: { role?: Role; limit: number; offset: number }) =>
+export const listUsers = async (params: {
+  role?: Role
+  verification_status?: VerificationStatus
+  limit: number
+  offset: number
+}) =>
   (await api.get<UserPage>('/admin/users', { params })).data
 
 export interface AdminCategory extends Category {

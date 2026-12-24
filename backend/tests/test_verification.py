@@ -142,3 +142,17 @@ def test_profile_photo_is_resized_and_cleaned(client, provider_headers, db):
     assert client.get(first.removeprefix("/api/v1")).status_code == 404
     assert db.scalar(select(func.count()).select_from(StoredFile)) == 1
     assert upload(PDF).status_code == 422
+
+
+def test_admin_finds_providers_who_have_not_sent_an_id(
+    client, provider_headers, customer_headers, admin_headers
+):
+    def missing():
+        url = "/admin/users?verification_status=unsubmitted"
+        return [
+            user["full_name"] for user in client.get(url, headers=admin_headers).json()["items"]
+        ]
+
+    assert missing() == ["Bikash Rai"]
+    submit_id(client, provider_headers)
+    assert missing() == []
