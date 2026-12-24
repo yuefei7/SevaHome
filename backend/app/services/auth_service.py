@@ -12,10 +12,13 @@ from app.models import RefreshToken, User
 
 def authenticate(db: Session, email: str, password: str) -> User:
     user = db.scalar(select(User).where(User.email == email))
-    if not verify_password(password, user.password_hash if user else None):
+    matches, new_hash = verify_password(password, user.password_hash if user else None)
+    if not matches:
         raise UnauthorizedError("Incorrect email or password")
     if not user.is_active:
         raise ForbiddenError("This account has been suspended")
+    if new_hash:
+        user.password_hash = new_hash  # saved together with the new session
     return user
 
 

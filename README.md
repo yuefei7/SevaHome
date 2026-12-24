@@ -112,6 +112,31 @@ ruff check .
 
 To check the frontend, run `npm run build` in `frontend`.
 
+`tests/test_access.py` lists every API route with the roles that may use it. A new route fails the
+tests until it is added there.
+
+### Speed test
+
+`loadtest` fills a separate database with 2,501 made-up accounts and 11,000 bookings, then has
+made-up people use the site at once. The target is that 95% of requests are answered within two
+seconds. **Never run it against the live site or its database.** From the `backend` folder, after
+`npm run build` in `frontend`:
+
+```sh
+pip install locust==2.48.0
+# In psql: CREATE DATABASE sewahome_load OWNER sewahome;
+export DATABASE_URL=postgresql://sewahome:sewahome@localhost:5432/sewahome_load
+alembic upgrade head
+python -m loadtest.seed
+FRONTEND_DIR=../frontend/dist CLIENT_IP_HEADER=X-Test-Address uvicorn app.main:app --no-access-log
+```
+
+In a second terminal, with the same `DATABASE_URL`, for 50 people during one minute:
+
+```sh
+locust -f loadtest/locustfile.py --headless -u 50 -r 20 -t 60s -H http://localhost:8000
+```
+
 ## Put it online
 
 The app needs a host that runs Python and PostgreSQL. GitHub Pages only serves static files, so
@@ -298,7 +323,10 @@ alembic upgrade head
 
 ## How login works
 
-- Passwords are hashed with Argon2id.
+- Passwords are hashed with Argon2id, with the settings that OWASP recommends. A password saved with
+  older settings is hashed again at the next login. Passwords on a list of commonly used ones are
+  refused.
+- Refused logins are written to the server's log with the visitor's address, but not the email.
 - Logging in returns an access token that lasts 15 minutes. The browser keeps it in memory only.
 - A second token, valid for 7 days, sits in an httpOnly cookie and is used to get new access
   tokens. The database stores only its hash, in `refresh_tokens`.
