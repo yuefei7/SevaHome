@@ -16,6 +16,25 @@ class ForbiddenError(AppError):
     status_code = 403
 
 
+class NotFoundError(AppError):
+    status_code = 404
+
+
+class ConflictError(AppError):
+    """The request is fine, but not in the current state of the data."""
+
+    status_code = 409
+
+
+class InvalidFieldError(AppError):
+    """A value that only a business rule can reject. Same shape as FastAPI's 422 errors."""
+
+    status_code = 422
+
+    def __init__(self, field: str, message: str):
+        super().__init__([{"loc": ["body", field], "msg": message, "type": "value_error"}])
+
+
 class FieldConflictError(AppError):
     """A value that must be unique is taken. Same shape as FastAPI's 422 errors,
     so the frontend can show both kinds next to the field they belong to."""

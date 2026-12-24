@@ -4,8 +4,9 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.errors import FieldConflictError
 from app.core.security import hash_password
-from app.models import CustomerProfile, ProviderProfile, Role, User
+from app.models import CustomerProfile, ProviderProfile, Role, User, VerificationStatus
 from app.schemas.user import CustomerRegister, ProviderRegister
+from app.services.provider_service import lock_profile
 
 _UNIQUE_FIELDS = {
     "uq_users_email": ("email", "An account with this email already exists"),
@@ -67,6 +68,19 @@ def update_profile(
         setattr(user if field == "phone" else profile, field, value)
     _flush_unique(db)
     db.commit()
+
+
+def update_provider(db: Session, user: User, changes: dict) -> None:
+    profile = user.provider_profile
+    lock_profile(db, profile)
+    # Otherwise a verified provider could take on someone else's name.
+    if changes.get("full_name", profile.full_name) != profile.full_name and (
+        profile.verification_status in (VerificationStatus.PENDING, VerificationStatus.APPROVED)
+    ):
+        raise FieldConflictError(
+            "full_name", "Your name is checked against your ID, so it can no longer be changed"
+        )
+    update_profile(db, user, profile, changes)
 
 
 def list_users(db: Session, role: Role | None, limit: int, offset: int) -> tuple[list[User], int]:

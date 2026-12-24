@@ -14,10 +14,11 @@ export interface ProviderProfile extends CustomerProfile {
   years_experience: number
   district: District
   verification_status: VerificationStatus
+  photo_url: string | null
 }
 
 export type CustomerUpdate = Partial<Omit<CustomerProfile, 'email'>>
-export type ProviderUpdate = Partial<Omit<ProviderProfile, 'email' | 'verification_status'>>
+export type ProviderUpdate = Partial<Omit<ProviderProfile, 'email' | 'verification_status' | 'photo_url'>>
 
 export const getCustomerProfile = async () =>
   (await api.get<CustomerProfile>('/customers/me')).data
@@ -28,3 +29,9 @@ export const getProviderProfile = async () =>
   (await api.get<ProviderProfile>('/providers/me')).data
 export const updateProviderProfile = async (changes: ProviderUpdate) =>
   (await api.patch<ProviderProfile>('/providers/me', changes)).data
+
+export async function uploadPhoto(file: File) {
+  const form = new FormData()
+  form.set('file', file)
+  return (await api.post<ProviderProfile>('/providers/me/photo', form)).data
+}

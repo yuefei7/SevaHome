@@ -1,5 +1,7 @@
-import type { Role, User } from './auth'
+import type { District, Role, User } from './auth'
 import { api } from './client'
+import type { Category } from './services'
+import type { ReviewStatus, Verification } from './verification'
 
 export interface UserPage {
   items: User[]
@@ -8,3 +10,43 @@ export interface UserPage {
 
 export const listUsers = async (params: { role?: Role; limit: number; offset: number }) =>
   (await api.get<UserPage>('/admin/users', { params })).data
+
+export interface AdminCategory extends Category {
+  is_active: boolean
+  provider_count: number
+}
+
+export interface CategoryInput {
+  name: string
+  description: string
+  is_care_service: boolean
+}
+
+export const listAllCategories = async () =>
+  (await api.get<AdminCategory[]>('/admin/services')).data
+export const createCategory = (data: CategoryInput) => api.post('/admin/services', data)
+export const updateCategory = (
+  id: string,
+  changes: Partial<CategoryInput & { is_active: boolean }>,
+) => api.patch(`/admin/services/${id}`, changes)
+export const deleteCategory = (id: string) => api.delete(`/admin/services/${id}`)
+
+export interface AdminVerification extends Verification {
+  id: string
+  provider_name: string
+  district: District
+  has_document: boolean
+}
+
+export const listVerifications = async (params: {
+  status: ReviewStatus
+  limit: number
+  offset: number
+}) =>
+  (await api.get<{ items: AdminVerification[]; total: number }>('/admin/verifications', { params }))
+    .data
+export const getDocument = async (id: string) =>
+  (await api.get<Blob>(`/admin/verifications/${id}/document`, { responseType: 'blob' })).data
+export const approveVerification = (id: string) => api.post(`/admin/verifications/${id}/approve`)
+export const rejectVerification = (id: string, reason: string) =>
+  api.post(`/admin/verifications/${id}/reject`, { reason })

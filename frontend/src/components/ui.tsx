@@ -149,3 +149,93 @@ export function LoadError({ onRetry }: { onRetry: () => void }) {
     </div>
   )
 }
+
+export function CheckboxField({
+  label,
+  error,
+  ...props
+}: Omit<FieldProps, 'hint'> & ComponentProps<'input'>) {
+  const id = useId()
+  return (
+    <div>
+      <label className="flex gap-3">
+        <input
+          {...props}
+          {...describe(id, { error })}
+          type="checkbox"
+          className="mt-1 size-4.5 shrink-0 accent-brand"
+        />
+        <span>{label}</span>
+      </label>
+      {error && (
+        <p id={`${id}-note`} className="mt-1.5 text-sm text-red-700">
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}
+
+export const secondaryButton =
+  'rounded-lg border border-neutral-400 px-4 py-2 font-semibold hover:bg-lavender disabled:opacity-40'
+
+export function FilterButton({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className="rounded-lg border border-neutral-400 px-4 py-2 font-semibold hover:bg-lavender aria-pressed:border-brand aria-pressed:bg-brand aria-pressed:text-white"
+    >
+      {children}
+    </button>
+  )
+}
+
+/** Previous and Next for a list that is loaded one page at a time. */
+export function Pager({
+  offset,
+  pageSize,
+  shown,
+  total,
+  onChange,
+}: {
+  offset: number
+  pageSize: number
+  shown: number
+  total: number
+  onChange: (offset: number) => void
+}) {
+  if (total <= pageSize) return null
+  return (
+    <div className="mt-6 flex items-center gap-4">
+      <button
+        type="button"
+        className={secondaryButton}
+        disabled={offset === 0}
+        onClick={() => onChange(offset - pageSize)}
+      >
+        Previous
+      </button>
+      <span className="tabular-nums">
+        {offset + 1} to {offset + shown} of {total}
+      </span>
+      <button
+        type="button"
+        className={secondaryButton}
+        disabled={offset + pageSize >= total}
+        onClick={() => onChange(offset + pageSize)}
+      >
+        Next
+      </button>
+    </div>
+  )
+}

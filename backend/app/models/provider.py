@@ -10,6 +10,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.models.base import Base, checked_enum
 
 if TYPE_CHECKING:
+    from app.models.service import ProviderService
     from app.models.user import User
 
 
@@ -46,4 +47,11 @@ class ProviderProfile(Base):
         server_default=VerificationStatus.UNSUBMITTED.value,
     )
 
+    photo_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("stored_files.id", ondelete="SET NULL"), unique=True
+    )
+
     user: Mapped[User] = relationship(back_populates="provider_profile")
+    services: Mapped[list[ProviderService]] = relationship(
+        back_populates="provider", cascade="all, delete-orphan", passive_deletes=True
+    )
