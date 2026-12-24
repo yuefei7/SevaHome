@@ -51,3 +51,7 @@ class ProviderServiceOut(BaseModel):
 
     category: CategoryOut
     hourly_rate_paisa: int
+
+
+class MyServiceOut(ProviderServiceOut):
+    hourly_rate_paisa: int | None = Field(description="Null until the provider sets a price")

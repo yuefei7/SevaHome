@@ -47,6 +47,17 @@ function Content({ latest: initial }: { latest: Verification | null }) {
     return (
       <div className="mt-6">
         <SuccessMessage>Your ID has been checked and you are verified.</SuccessMessage>
+        <p className="mt-4 text-neutral-700">
+          Make sure your jobs have{' '}
+          <Link to="/provider/services" className={inlineLink}>
+            prices
+          </Link>{' '}
+          and that you have set your{' '}
+          <Link to="/provider/availability" className={inlineLink}>
+            working hours
+          </Link>
+          .
+        </p>
       </div>
     )
   }
@@ -60,14 +71,14 @@ function Content({ latest: initial }: { latest: Verification | null }) {
         </p>
         <p className="mt-3 text-neutral-700">
           While you wait, set your{' '}
+          <Link to="/provider/services" className={inlineLink}>
+            prices
+          </Link>{' '}
+          and{' '}
           <Link to="/provider/availability" className={inlineLink}>
             working hours
-          </Link>{' '}
-          and check your{' '}
-          <Link to="/provider/services" className={inlineLink}>
-            services and prices
           </Link>
-          .
+          . Customers cannot find you without prices.
         </p>
       </div>
     )

@@ -203,7 +203,7 @@ def create(
     provider_service.lock_profile(db, provider)
 
     offered = next(
-        (s for s in provider.services if s.category_id == category_id and s.category.is_active),
+        (s for s in provider.services if s.category_id == category_id and s.is_bookable),
         None,
     )
     if offered is None:

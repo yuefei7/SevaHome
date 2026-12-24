@@ -5,7 +5,6 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.models import District, Role
 from app.schemas.fields import Email, FullName, NewPassword, Phone, YearsExperience
-from app.schemas.service import OfferedService
 
 
 class CustomerRegister(BaseModel):
@@ -18,7 +17,9 @@ class CustomerRegister(BaseModel):
 class ProviderRegister(CustomerRegister):
     district: District
     years_experience: YearsExperience = 0
-    services: list[OfferedService] = Field(default=[], max_length=50)
+    category_ids: list[uuid.UUID] = Field(
+        default=[], max_length=50, description="Jobs they want to do. Prices come later"
+    )
 
 
 class LoginRequest(BaseModel):

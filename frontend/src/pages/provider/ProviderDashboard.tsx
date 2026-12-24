@@ -35,7 +35,7 @@ const VERIFICATION: Record<VerificationStatus, { title: string; note: string }> 
   pending: { title: 'ID being checked', note: 'An administrator is reviewing your document.' },
   approved: {
     title: 'Verified',
-    note: 'Customers can book you once you have added services and working hours.',
+    note: 'Customers can book you once your jobs have prices and you have set working hours.',
   },
   rejected: {
     title: 'ID not accepted',
@@ -72,6 +72,14 @@ function StatusNote({ status }: { status: VerificationStatus }) {
           className="mt-2 inline-block font-semibold text-brand underline underline-offset-2"
         >
           Send your ID
+        </Link>
+      )}
+      {status === 'approved' && (
+        <Link
+          to="/provider/services"
+          className="mt-2 inline-block font-semibold text-brand underline underline-offset-2"
+        >
+          Check your prices
         </Link>
       )}
     </div>

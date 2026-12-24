@@ -5,12 +5,6 @@ import { FieldProblem } from '../../api/errors'
 import { listCategories } from '../../api/services'
 import { useAuth } from '../../auth/AuthContext'
 import {
-  type Rates,
-  ServicePicker,
-  servicesError,
-  toOfferedServices,
-} from '../../components/ServicePicker'
-import {
   ErrorMessage,
   LoadError,
   Loading,
@@ -34,11 +28,11 @@ export function RegisterPage() {
   const [params, setParams] = useSearchParams()
   const accountType = params.get('as') === 'provider' ? 'provider' : 'customer'
 
-  const [rates, setRates] = useState<Rates>(new Map())
+  const [jobs, setJobs] = useState<ReadonlySet<string>>(new Set())
 
   const { errors, busy, onSubmit } = useForm(async (values) => {
-    if (accountType === 'provider' && rates.size === 0) {
-      throw new FieldProblem('services', NO_JOBS)
+    if (accountType === 'provider' && jobs.size === 0) {
+      throw new FieldProblem('category_ids', NO_JOBS)
     }
     const account = {
       full_name: values.full_name!,
@@ -52,17 +46,15 @@ export function RegisterPage() {
             ...account,
             district: values.district as District,
             years_experience: Number(values.years_experience),
-            services: toOfferedServices(rates),
+            category_ids: [...jobs],
           })
         : await registerCustomer(account),
     )
   })
 
   // Ticking a job answers this message, so it goes away at once.
-  const jobsError =
-    rates.size > 0 && errors.fields.services === NO_JOBS
-      ? undefined
-      : servicesError(errors.fields)
+  const jobsProblem = errors.fields.category_ids
+  const jobsError = jobs.size > 0 && jobsProblem === NO_JOBS ? undefined : jobsProblem
 
   return (
     <div className="mx-auto w-full max-w-md px-4 py-12 sm:py-16">
@@ -150,7 +142,7 @@ export function RegisterPage() {
               defaultValue={0}
               error={errors.fields.years_experience}
             />
-            <JobsField rates={rates} onChange={setRates} error={jobsError} />
+            <JobsField chosen={jobs} onChange={setJobs} error={jobsError} />
           </>
         )}
         <TextField
@@ -181,32 +173,52 @@ export function RegisterPage() {
 }
 
 function JobsField({
-  rates,
+  chosen,
   onChange,
   error,
 }: {
-  rates: Rates
-  onChange: (rates: Rates) => void
+  chosen: ReadonlySet<string>
+  onChange: (chosen: ReadonlySet<string>) => void
   error?: string
 }) {
   const { state, reload } = useLoad(listCategories)
+
+  function toggle(id: string) {
+    const next = new Set(chosen)
+    if (!next.delete(id)) next.add(id)
+    onChange(next)
+  }
+
   return (
     <fieldset>
-      <legend className="text-sm font-semibold">What work do you do?</legend>
-      <p className="mt-1 mb-3 text-sm text-neutral-600">
-        Tick every job you want and set your price for one hour, in Nepali rupees. You can change
-        these later.
-      </p>
-      {error && (
-        <p role="alert" className="mb-3 text-sm text-red-700">
-          {error}
-        </p>
-      )}
+      <legend className="text-sm font-semibold">Which jobs are you interested in?</legend>
       {state.status === 'loading' && <Loading />}
       {state.status === 'error' && <LoadError onRetry={reload} />}
       {state.status === 'done' && (
-        <ServicePicker categories={state.data} rates={rates} onChange={onChange} />
+        <div className="mt-2 flex flex-wrap gap-2">
+          {state.data.map(({ id, name }) => (
+            <label
+              key={id}
+              className="cursor-pointer rounded-lg border border-neutral-400 px-3 py-2 text-sm font-semibold has-checked:border-brand has-checked:bg-brand has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand"
+            >
+              <input
+                type="checkbox"
+                name="category_ids"
+                checked={chosen.has(id)}
+                onChange={() => toggle(id)}
+                className="sr-only"
+              />
+              {name}
+            </label>
+          ))}
+        </div>
       )}
+      <p
+        role={error ? 'alert' : undefined}
+        className={`mt-2 text-sm ${error ? 'text-red-700' : 'text-neutral-600'}`}
+      >
+        {error ?? 'Choose one or more. You set your prices after signing up.'}
+      </p>
     </fieldset>
   )
 }

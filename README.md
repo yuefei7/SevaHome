@@ -6,8 +6,9 @@ domestic workers. FastAPI and PostgreSQL on the backend, React on the frontend.
 ## What works so far
 
 - Customers and workers (providers) can register, log in, log out and edit their profile.
-- Workers choose the services they offer and an hourly price for each when they register, and can
-  change them later. They can also add a photo.
+- Workers choose the jobs they are interested in when they register. The administrator sees them
+  with the worker's ID. Workers set an hourly price for each job afterwards, and customers can see
+  a job only once it has a price. Workers can also add a photo.
 - New workers are taken straight to the ID upload. An administrator approves or rejects the ID and
   can see which workers have not sent one yet.
 - Anyone can browse services and search verified workers by name, service, district and price.
@@ -208,7 +209,8 @@ alembic upgrade head
 
 ## How ID checks and files work
 
-- Only workers with an approved ID, an active account and at least one service appear in search.
+- Only workers with an approved ID, an active account and at least one priced service appear in
+  search.
 - Uploads can be JPEG, PNG or (for IDs) PDF, up to 5 MB. The type is read from the file's
   contents, not from its name.
 - Files are stored in the database, in `stored_files`, because Render's free plan wipes the

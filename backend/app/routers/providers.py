@@ -15,7 +15,7 @@ from app.schemas.provider import (
     PublicProviderOut,
     PublicProviderPage,
 )
-from app.schemas.service import OfferedServices, ProviderServiceOut
+from app.schemas.service import MyServiceOut, OfferedServices, ProviderServiceOut
 from app.schemas.verification import VerificationOut
 from app.services import (
     availability_service,
@@ -47,7 +47,7 @@ def _availability_out(profile: ProviderProfile) -> list[AvailabilityOut]:
 
 
 def _to_public(profile: ProviderProfile) -> PublicProviderOut:
-    services = [service for service in profile.services if service.category.is_active]
+    services = [service for service in profile.services if service.is_bookable]
     services.sort(key=lambda service: service.category.name)
     return PublicProviderOut(
         id=profile.id,
@@ -112,15 +112,15 @@ def upload_my_photo(
 
 
 @router.get("/me/services")
-def get_my_services(user: ProviderUser, db: DbSession) -> list[ProviderServiceOut]:
+def get_my_services(user: ProviderUser, db: DbSession) -> list[MyServiceOut]:
     services = provider_service.list_services(db, user.provider_profile)
-    return [ProviderServiceOut.model_validate(service) for service in services]
+    return [MyServiceOut.model_validate(service) for service in services]
 
 
 @router.put("/me/services")
 def replace_my_services(
     data: OfferedServices, user: ProviderUser, db: DbSession
-) -> list[ProviderServiceOut]:
+) -> list[MyServiceOut]:
     """Replace the whole list of services and hourly rates."""
     provider_service.replace_services(db, user.provider_profile, data.services)
     return get_my_services(user, db)

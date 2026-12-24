@@ -24,7 +24,8 @@ class ServiceCategory(Base):
 
 
 class ProviderService(Base):
-    """A service that one provider offers, with their price for it."""
+    """A job that one provider does. It has no price between registering, when they only
+    choose their jobs, and setting one. Until then customers cannot see it."""
 
     __tablename__ = "provider_services"
     __table_args__ = (
@@ -38,7 +39,11 @@ class ProviderService(Base):
     category_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("service_categories.id", ondelete="RESTRICT"), index=True
     )
-    hourly_rate_paisa: Mapped[int]
+    hourly_rate_paisa: Mapped[int | None]
 
     provider: Mapped[ProviderProfile] = relationship(back_populates="services")
     category: Mapped[ServiceCategory] = relationship()
+
+    @property
+    def is_bookable(self) -> bool:
+        return self.category.is_active and self.hourly_rate_paisa is not None

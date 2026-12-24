@@ -10,6 +10,7 @@ from app.models import (
     DocumentType,
     NotificationType,
     ProviderProfile,
+    ProviderService,
     ProviderVerification,
     ReviewStatus,
     StoredFile,
@@ -77,7 +78,11 @@ def list_page(
     query = select(ProviderVerification).where(ProviderVerification.status == status)
     total = db.scalar(select(func.count()).select_from(query.subquery()))
     rows = db.scalars(
-        query.options(joinedload(ProviderVerification.provider))
+        query.options(
+            joinedload(ProviderVerification.provider)
+            .selectinload(ProviderProfile.services)
+            .joinedload(ProviderService.category)
+        )
         .order_by(ProviderVerification.created_at, ProviderVerification.id)
         .limit(limit)
         .offset(offset)
