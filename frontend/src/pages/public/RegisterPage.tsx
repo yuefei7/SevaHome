@@ -1,13 +1,32 @@
+import { useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
 import { DISTRICTS, type District, registerCustomer, registerProvider } from '../../api/auth'
+import { FieldProblem } from '../../api/errors'
+import { listCategories } from '../../api/services'
 import { useAuth } from '../../auth/AuthContext'
-import { ErrorMessage, SelectField, SubmitButton, TextField } from '../../components/ui'
+import {
+  type Rates,
+  ServicePicker,
+  servicesError,
+  toOfferedServices,
+} from '../../components/ServicePicker'
+import {
+  ErrorMessage,
+  LoadError,
+  Loading,
+  SelectField,
+  SubmitButton,
+  TextField,
+} from '../../components/ui'
 import { useForm } from '../../lib/useForm'
+import { useLoad } from '../../lib/useLoad'
 
 const ACCOUNT_TYPES = [
   { value: 'customer', title: 'I need help', note: 'Book someone for my home' },
   { value: 'provider', title: 'I want to work', note: 'Offer my services' },
 ] as const
+
+const NO_JOBS = 'Choose at least one job'
 
 export function RegisterPage() {
   const { signIn } = useAuth()
@@ -15,7 +34,12 @@ export function RegisterPage() {
   const [params, setParams] = useSearchParams()
   const accountType = params.get('as') === 'provider' ? 'provider' : 'customer'
 
+  const [rates, setRates] = useState<Rates>(new Map())
+
   const { errors, busy, onSubmit } = useForm(async (values) => {
+    if (accountType === 'provider' && rates.size === 0) {
+      throw new FieldProblem('services', NO_JOBS)
+    }
     const account = {
       full_name: values.full_name!,
       email: values.email!,
@@ -28,10 +52,17 @@ export function RegisterPage() {
             ...account,
             district: values.district as District,
             years_experience: Number(values.years_experience),
+            services: toOfferedServices(rates),
           })
         : await registerCustomer(account),
     )
   })
+
+  // Ticking a job answers this message, so it goes away at once.
+  const jobsError =
+    rates.size > 0 && errors.fields.services === NO_JOBS
+      ? undefined
+      : servicesError(errors.fields)
 
   return (
     <div className="mx-auto w-full max-w-md px-4 py-12 sm:py-16">
@@ -119,6 +150,7 @@ export function RegisterPage() {
               defaultValue={0}
               error={errors.fields.years_experience}
             />
+            <JobsField rates={rates} onChange={setRates} error={jobsError} />
           </>
         )}
         <TextField
@@ -145,5 +177,36 @@ export function RegisterPage() {
         </Link>
       </p>
     </div>
+  )
+}
+
+function JobsField({
+  rates,
+  onChange,
+  error,
+}: {
+  rates: Rates
+  onChange: (rates: Rates) => void
+  error?: string
+}) {
+  const { state, reload } = useLoad(listCategories)
+  return (
+    <fieldset>
+      <legend className="text-sm font-semibold">What work do you do?</legend>
+      <p className="mt-1 mb-3 text-sm text-neutral-600">
+        Tick every job you want and set your price for one hour, in Nepali rupees. You can change
+        these later.
+      </p>
+      {error && (
+        <p role="alert" className="mb-3 text-sm text-red-700">
+          {error}
+        </p>
+      )}
+      {state.status === 'loading' && <Loading />}
+      {state.status === 'error' && <LoadError onRetry={reload} />}
+      {state.status === 'done' && (
+        <ServicePicker categories={state.data} rates={rates} onChange={onChange} />
+      )}
+    </fieldset>
   )
 }

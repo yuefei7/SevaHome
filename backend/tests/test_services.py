@@ -100,3 +100,21 @@ def test_hiding_a_category_keeps_the_providers_price(
     client.patch(url, headers=admin_headers, json={"is_active": True})
     services = client.get("/providers/me/services", headers=provider_headers).json()
     assert [s["hourly_rate_paisa"] for s in services] == [30000, 20000]
+
+
+def test_provider_registers_with_services(client, provider_data, categories):
+    def register(category_id, rate):
+        services = [{"category_id": category_id, "hourly_rate_paisa": rate}]
+        return client.post("/auth/register/provider", json=provider_data | {"services": services})
+
+    # A refused service leaves no half-made account behind, so the same email works after.
+    unknown = register("00000000-0000-4000-8000-000000000000", 30000)
+    assert unknown.status_code == 422
+    assert unknown.json()["detail"][0]["loc"] == ["body", "services"]
+    assert register(categories["cooking"], 0).status_code == 422
+
+    response = register(categories["cooking"], 30000)
+    assert response.status_code == 201
+    headers = {"Authorization": f"Bearer {response.json()['access_token']}"}
+    [service] = client.get("/providers/me/services", headers=headers).json()
+    assert (service["category"]["slug"], service["hourly_rate_paisa"]) == ("cooking", 30000)

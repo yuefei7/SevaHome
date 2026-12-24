@@ -6,7 +6,8 @@ domestic workers. FastAPI and PostgreSQL on the backend, React on the frontend.
 ## What works so far
 
 - Customers and workers (providers) can register, log in, log out and edit their profile.
-- Workers can add a photo, choose the services they offer and set an hourly price for each.
+- Workers choose the services they offer and an hourly price for each when they register, and can
+  change them later. They can also add a photo.
 - New workers are taken straight to the ID upload. An administrator approves or rejects the ID and
   can see which workers have not sent one yet.
 - Anyone can browse services and search verified workers by name, service, district and price.
