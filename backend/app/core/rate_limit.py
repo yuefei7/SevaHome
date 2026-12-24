@@ -22,6 +22,7 @@ REGISTER_LIMIT = "10/minute"
 PASSWORD_RESET_LIMIT = "5/minute"
 UPLOAD_LIMIT = "10/minute"
 MESSAGE_LIMIT = "40/minute"
+COMPLAINT_LIMIT = "5/minute"
 
 
 def by_session(request: Request) -> str:

@@ -1,14 +1,14 @@
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.security import hash_password, hash_token, new_token
-from app.models import PasswordResetToken, RefreshToken, Role, User
-from app.services import email_service
+from app.models import PasswordResetToken, Role, User
+from app.services import auth_service, email_service
 
 # Stops anyone from filling another person's inbox.
 MAX_EMAILS_PER_HOUR = 3
@@ -103,11 +103,6 @@ def reset_password(db: Session, token: str, password: str) -> list[uuid.UUID]:
 
     user.password_hash = hash_password(password)
     db.execute(delete(PasswordResetToken).where(PasswordResetToken.user_id == user.id))
-    ended = db.scalars(
-        update(RefreshToken)
-        .where(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))
-        .values(revoked_at=datetime.now(UTC))
-        .returning(RefreshToken.id)
-    ).all()
+    ended = auth_service.end_all_sessions(db, user)
     db.commit()
-    return list(ended)
+    return ended

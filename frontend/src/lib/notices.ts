@@ -25,6 +25,9 @@ export function noticeText(notice: Notice): string {
     case 'booking_completed':
       return `${other_name} finished the ${service} job. Confirm it if the work was done.`
     case 'booking_cancelled':
+      if (by === 'admin') {
+        return `Sewa Home cancelled the ${service} booking with ${other_name} for ${when}.`
+      }
       return by
         ? `${other_name} cancelled the ${service} booking for ${when}.`
         : `The ${service} booking with ${other_name} for ${when} was cancelled automatically.`
@@ -34,6 +37,8 @@ export function noticeText(notice: Notice): string {
       return `${other_name} received your cash for the ${service} job.`
     case 'review_received':
       return `${other_name} reviewed your ${service} job.`
+    case 'complaint_answered':
+      return `Sewa Home answered your report about the ${service} booking on ${when}.`
   }
 }
 

@@ -1,4 +1,4 @@
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -89,6 +89,8 @@ def list_users(
     db: Session,
     role: Role | None,
     verification_status: VerificationStatus | None,
+    is_active: bool | None,
+    text: str | None,
     limit: int,
     offset: int,
 ) -> tuple[list[User], int]:
@@ -97,6 +99,22 @@ def list_users(
         query = query.where(User.role == role)
     if verification_status is not None:
         query = query.where(User.provider_profile.has(verification_status=verification_status))
+    if is_active is not None:
+        query = query.where(User.is_active.is_(is_active))
+    if text:
+        query = query.where(
+            or_(
+                User.email.icontains(text, autoescape=True),
+                # Numbers are shown with a space after +977.
+                User.phone.contains(text.replace(" ", ""), autoescape=True),
+                User.customer_profile.has(
+                    CustomerProfile.full_name.icontains(text, autoescape=True)
+                ),
+                User.provider_profile.has(
+                    ProviderProfile.full_name.icontains(text, autoescape=True)
+                ),
+            )
+        )
     total = db.scalar(select(func.count()).select_from(query.subquery()))
     users = db.scalars(
         query.options(selectinload(User.customer_profile), selectinload(User.provider_profile))

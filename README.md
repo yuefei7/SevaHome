@@ -25,6 +25,9 @@ domestic workers. FastAPI and PostgreSQL on the backend, React on the frontend.
 - Administrators can see the list of users, payments and commission, check IDs, hide reviews, and add, edit or
   hide services.
 - Customers and workers who forget their password can get a link by email to choose a new one.
+- Administrators can suspend customers and workers, answer complaints, see every booking, and read
+  statistics and a log of what administrators did.
+- Customers and workers can report a problem with a booking, and read the answer there.
 - Each role can reach only its own pages and API routes.
 
 ## Set up
@@ -231,6 +234,22 @@ alembic upgrade head
   change, so search needs no join.
 - An administrator can hide a review, or show it again. A hidden review leaves the worker's page and
   rating, and each change is recorded in `admin_activity_logs`.
+
+## How suspending and complaints work
+
+- Suspending a customer or worker ends their sessions at once and keeps them from logging in. A
+  suspended worker leaves the search. Administrators cannot be suspended.
+- Their bookings that have not started are cancelled, and a paid test payment is marked as refunded.
+  The other side reads only that the person is no longer available. A job that is in progress stays
+  as it is. Letting someone back in does not bring cancelled bookings back.
+- A suspension locks the user, and making a booking checks both users under a lock, so a booking
+  made at the same moment is either refused or cancelled.
+- Either side of a booking can report a problem, with one waiting report at a time. Only
+  administrators see it. The API never shows it to the other side.
+- An administrator closes a report as `resolved` or `dismissed` with an answer, which only the
+  person who sent it can read.
+- The reason for a suspension is kept in `admin_activity_logs`, which is shown under Activity.
+- The numbers under Overview are counted when the page opens. Its days follow the clock in Nepal.
 
 ## How chat and live updates work
 

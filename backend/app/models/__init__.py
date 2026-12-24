@@ -15,6 +15,7 @@ from app.models.booking import (
     BookingStatusHistory,
 )
 from app.models.chat import Conversation, Message
+from app.models.complaint import Complaint, ComplaintStatus
 from app.models.customer import Address, CustomerProfile
 from app.models.file import StoredFile
 from app.models.notification import Notification, NotificationType
@@ -33,6 +34,8 @@ __all__ = [
     "Booking",
     "BookingStatus",
     "BookingStatusHistory",
+    "Complaint",
+    "ComplaintStatus",
     "Conversation",
     "CustomerProfile",
     "District",

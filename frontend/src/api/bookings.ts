@@ -1,6 +1,7 @@
 import type { Address } from './addresses'
 import type { District, Role } from './auth'
 import { api } from './client'
+import type { Complaint } from './complaints'
 import type { Payment, PaymentMethod } from './payments'
 import type { Review } from './reviews'
 import type { Category } from './services'
@@ -55,6 +56,9 @@ export interface Booking {
 
 export interface BookingDetail extends Booking {
   conversation_id: string
+  /** The signed-in person's own. The other side is never told of them. */
+  complaints: Complaint[]
+  can_complain: boolean
   history: { status: BookingStatus; at: string; by: Role | null; reason: string }[]
 }
 

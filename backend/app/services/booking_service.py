@@ -60,6 +60,7 @@ class _Rule:
 # Everything a person can do that needs no more than a reason. Paying, which confirms a
 # booking, is in payment_service. Any other change of status is refused.
 _S = BookingStatus
+_NOT_STARTED = (_S.PENDING, _S.ACCEPTED, _S.CONFIRMED)
 _RULES = {
     BookingAction.ACCEPT: _Rule({Role.PROVIDER: (_S.PENDING,)}, _S.ACCEPTED),
     BookingAction.REJECT: _Rule({Role.PROVIDER: (_S.PENDING,)}, _S.REJECTED),
@@ -69,7 +70,7 @@ _RULES = {
     BookingAction.CONFIRM: _Rule({Role.CUSTOMER: (_S.COMPLETED,)}, None),
     BookingAction.CANCEL: _Rule(
         {
-            Role.CUSTOMER: (_S.PENDING, _S.ACCEPTED, _S.CONFIRMED),
+            Role.CUSTOMER: _NOT_STARTED,
             Role.PROVIDER: (_S.ACCEPTED, _S.CONFIRMED),
         },
         _S.CANCELLED,
@@ -140,21 +141,29 @@ _NOTIFICATIONS = {
 }
 
 
+def notify_person(
+    db: Session, booking: Booking, user_id: uuid.UUID, type: NotificationType, by: User | None
+) -> None:
+    """Tell one side of the booking about something, in the caller's transaction."""
+    customer, provider = booking.customer, booking.provider
+    other = provider if user_id == customer.user_id else customer
+    notification_service.add(
+        db,
+        user_id,
+        type,
+        booking_id=booking.id,
+        service=booking.category.name,
+        start=booking.slot.lower.astimezone(UTC),
+        other_name=other.full_name,
+        by=by.role if by else None,
+    )
+
+
 def _notify(db: Session, booking: Booking, type: NotificationType, by: User | None) -> None:
     """Tell everyone in the booking except the person who made the change."""
-    customer, provider = booking.customer, booking.provider
-    for person, other in ((customer, provider), (provider, customer)):
-        if by is None or person.user_id != by.id:
-            notification_service.add(
-                db,
-                person.user_id,
-                type,
-                booking_id=booking.id,
-                service=booking.category.name,
-                start=booking.slot.lower.astimezone(UTC),
-                other_name=other.full_name,
-                by=by.role if by else None,
-            )
+    for user_id in (booking.customer.user_id, booking.provider.user_id):
+        if by is None or user_id != by.id:
+            notify_person(db, booking, user_id, type, by)
 
 
 def _push_change(db: Session, booking: Booking) -> None:
@@ -227,6 +236,38 @@ def cancel_overdue(db: Session) -> None:
     db.commit()
 
 
+def cancel_for_suspension(db: Session, admin: User, user: User) -> int:
+    """Cancel the bookings of a suspended person that have not started, in the caller's
+    transaction. Returns how many there were."""
+    side = Booking.customer if user.role == Role.CUSTOMER else Booking.provider
+    bookings = db.scalars(
+        select(Booking)
+        .where(side.has(user_id=user.id), Booking.status.in_(_NOT_STARTED))
+        .order_by(Booking.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).all()
+    # The other side reads this, so it does not say that the account was suspended.
+    who = "customer" if user.role == Role.CUSTOMER else "worker"
+    for booking in bookings:
+        reason = f"The {who} is no longer available"
+        set_status(db, booking, BookingStatus.CANCELLED, admin, reason)
+    return len(bookings)
+
+
+def _check_not_suspended(db: Session, *user_ids: uuid.UUID) -> None:
+    """Hold both accounts as they are until the booking is saved. A suspension either came
+    first and is seen here, or waits and then finds the new booking to cancel."""
+    active = db.scalars(
+        select(User.id)
+        .where(User.id.in_(user_ids), User.is_active)
+        .order_by(User.id)
+        .with_for_update(read=True)
+    ).all()
+    if len(active) != len(user_ids):
+        raise ConflictError("This worker cannot be booked now")
+
+
 def create(
     db: Session,
     user: User,
@@ -245,6 +286,7 @@ def create(
     # Requests for one provider take turns here. The exclusion constraint would stop a
     # double booking anyway, but two inserts waiting on each other could deadlock.
     provider_service.lock_profile(db, provider)
+    _check_not_suspended(db, user.id, provider.user_id)
 
     offered = next(
         (s for s in provider.services if s.category_id == category_id and s.is_bookable),
@@ -346,12 +388,43 @@ def get(db: Session, user: User, booking_id: uuid.UUID) -> Booking:
         .options(
             selectinload(Booking.history).joinedload(BookingStatusHistory.changed_by_user),
             joinedload(Booking.conversation),
+            selectinload(Booking.complaints),
         )
         .execution_options(populate_existing=True)
     )
     if booking is None:
         raise NotFoundError("Booking not found")
     return booking
+
+
+def list_all(
+    db: Session, status: BookingStatus | None, text: str | None, limit: int, offset: int
+) -> tuple[list[Booking], int]:
+    """Everyone's bookings for the admin, latest request first."""
+    cancel_overdue(db)
+    query = select(Booking)
+    if status is not None:
+        query = query.where(Booking.status == status)
+    if text:
+        query = query.where(
+            or_(
+                Booking.customer.has(CustomerProfile.full_name.icontains(text, autoescape=True)),
+                Booking.provider.has(ProviderProfile.full_name.icontains(text, autoescape=True)),
+            )
+        )
+    total = db.scalar(select(func.count()).select_from(query.subquery()))
+    rows = db.scalars(
+        query.options(
+            joinedload(Booking.customer),
+            joinedload(Booking.provider),
+            joinedload(Booking.category),
+            joinedload(Booking.address),
+        )
+        .order_by(Booking.created_at.desc(), Booking.id)
+        .limit(limit)
+        .offset(offset)
+    ).all()
+    return list(rows), total
 
 
 def lock_own(db: Session, user: User, booking_id: uuid.UUID) -> Booking:

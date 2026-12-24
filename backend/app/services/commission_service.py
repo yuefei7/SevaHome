@@ -115,3 +115,16 @@ def mark_paid(
     )
     db.commit()
     return for_provider(db, provider)
+
+
+def totals(db: Session) -> tuple[int, int, int]:
+    """For all finished jobs: their price, the commission, and the part still owed."""
+    return tuple(
+        db.execute(
+            select(
+                func.coalesce(func.sum(Booking.price_paisa), 0),
+                func.coalesce(func.sum(Booking.commission_paisa), 0),
+                _owed_sum,
+            ).where(_finished)
+        ).one()
+    )
