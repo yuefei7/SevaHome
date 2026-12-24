@@ -1,6 +1,8 @@
 import type { Address } from './addresses'
 import type { District, Role } from './auth'
 import { api } from './client'
+import type { Payment, PaymentMethod } from './payments'
+import type { Review } from './reviews'
 import type { Category } from './services'
 
 export type BookingStatus =
@@ -15,9 +17,9 @@ export type BookingStatus =
 export type BookingAction =
   | 'accept'
   | 'reject'
-  | 'choose-cash'
   | 'start'
   | 'complete'
+  | 'cash-received'
   | 'confirm'
   | 'cancel'
 
@@ -41,6 +43,14 @@ export interface Booking {
   created_at: string
   /** What the signed-in person can do now. The API decides, so no rules are repeated here. */
   actions: BookingAction[]
+  /** Sewa Home's share, shown to the worker once the work is finished. */
+  commission_paisa: number | null
+  /** The cash still to be paid, or the payment that was made. */
+  payment: Payment | null
+  /** How the signed-in person can pay now. Empty if they cannot. */
+  payment_methods: PaymentMethod[]
+  review: Review | null
+  can_review: boolean
 }
 
 export interface BookingDetail extends Booking {

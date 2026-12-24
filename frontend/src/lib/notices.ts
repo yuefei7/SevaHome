@@ -15,7 +15,7 @@ export function noticeText(notice: Notice): string {
     case 'booking_requested':
       return `${other_name} asks for ${service} on ${when}.`
     case 'booking_accepted':
-      return `${other_name} accepted your ${service} booking for ${when}. Confirm it to make it final.`
+      return `${other_name} accepted your ${service} booking for ${when}. Choose how to pay to make it final.`
     case 'booking_rejected':
       return `${other_name} cannot take your ${service} booking for ${when}.`
     case 'booking_confirmed':
@@ -30,6 +30,10 @@ export function noticeText(notice: Notice): string {
         : `The ${service} booking with ${other_name} for ${when} was cancelled automatically.`
     case 'work_confirmed':
       return `${other_name} confirmed that the ${service} job was done.`
+    case 'payment_received':
+      return `${other_name} received your cash for the ${service} job.`
+    case 'review_received':
+      return `${other_name} reviewed your ${service} job.`
   }
 }
 

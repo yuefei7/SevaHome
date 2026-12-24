@@ -29,6 +29,8 @@ from app.models.user import User
 
 if TYPE_CHECKING:
     from app.models.chat import Conversation
+    from app.models.payment import Payment
+    from app.models.review import Review
 
 
 class BookingStatus(StrEnum):
@@ -55,6 +57,7 @@ class Booking(Base):
     __table_args__ = (
         CheckConstraint("hours > 0", name="hours_positive"),
         CheckConstraint("price_paisa > 0", name="price_positive"),
+        CheckConstraint("commission_paisa BETWEEN 0 AND price_paisa", name="commission"),
         # The final word on double booking: PostgreSQL refuses a second active booking
         # that overlaps, even if two requests arrive at the same moment.
         ExcludeConstraint(
@@ -92,6 +95,10 @@ class Booking(Base):
         server_default=BookingStatus.PENDING.value,
     )
     care_notes: Mapped[str] = mapped_column(String(1000), default="", server_default="")
+    # Sewa Home's share of the price, empty until the work is finished.
+    commission_paisa: Mapped[int | None]
+    # When Sewa Home got it. Empty while the worker owes it.
+    commission_paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     customer_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     customer: Mapped[CustomerProfile] = relationship()
@@ -102,6 +109,10 @@ class Booking(Base):
         order_by="BookingStatusHistory.created_at"
     )
     conversation: Mapped[Conversation] = relationship(back_populates="booking")
+    payments: Mapped[list[Payment]] = relationship(
+        back_populates="booking", order_by="Payment.created_at"
+    )
+    review: Mapped[Review | None] = relationship(back_populates="booking")
 
     @hybrid_property
     def is_open(self) -> bool:

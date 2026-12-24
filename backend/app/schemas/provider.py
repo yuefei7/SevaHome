@@ -9,6 +9,7 @@ from app.schemas.service import ProviderServiceOut
 
 
 class ProviderOut(BaseModel):
+    id: uuid.UUID
     full_name: str
     email: str
     phone: str
@@ -17,6 +18,8 @@ class ProviderOut(BaseModel):
     district: District
     verification_status: VerificationStatus
     photo_url: str | None
+    rating_avg: float | None
+    rating_count: int
 
 
 class ProviderUpdate(BaseModel):
@@ -42,6 +45,8 @@ class PublicProviderOut(BaseModel):
     years_experience: int
     district: District
     photo_url: str | None
+    rating_avg: float | None = Field(description="From 1 to 5, or null without reviews")
+    rating_count: int
     services: list[ProviderServiceOut]
     availability: list[AvailabilityOut]
 

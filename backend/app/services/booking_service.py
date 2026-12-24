@@ -17,6 +17,9 @@ from app.models import (
     Conversation,
     CustomerProfile,
     NotificationType,
+    Payment,
+    PaymentMethod,
+    PaymentStatus,
     ProviderProfile,
     Role,
     User,
@@ -24,6 +27,7 @@ from app.models import (
 from app.services import (
     address_service,
     availability_service,
+    commission_service,
     notification_service,
     provider_service,
 )
@@ -40,9 +44,9 @@ _SLOT_TAKEN = "That time is no longer free. Please choose another"
 class BookingAction(StrEnum):
     ACCEPT = "accept"
     REJECT = "reject"
-    CHOOSE_CASH = "choose-cash"
     START = "start"
     COMPLETE = "complete"
+    CASH_RECEIVED = "cash-received"
     CONFIRM = "confirm"  # the customer agrees that the work was done
     CANCEL = "cancel"
 
@@ -53,14 +57,15 @@ class _Rule:
     to: BookingStatus | None  # None if the status stays the same
 
 
-# Every change of status that a person can make. Anything else is refused.
+# Everything a person can do that needs no more than a reason. Paying, which confirms a
+# booking, is in payment_service. Any other change of status is refused.
 _S = BookingStatus
 _RULES = {
     BookingAction.ACCEPT: _Rule({Role.PROVIDER: (_S.PENDING,)}, _S.ACCEPTED),
     BookingAction.REJECT: _Rule({Role.PROVIDER: (_S.PENDING,)}, _S.REJECTED),
-    BookingAction.CHOOSE_CASH: _Rule({Role.CUSTOMER: (_S.ACCEPTED,)}, _S.CONFIRMED),
     BookingAction.START: _Rule({Role.PROVIDER: (_S.CONFIRMED,)}, _S.IN_PROGRESS),
     BookingAction.COMPLETE: _Rule({Role.PROVIDER: (_S.IN_PROGRESS,)}, _S.COMPLETED),
+    BookingAction.CASH_RECEIVED: _Rule({Role.PROVIDER: (_S.IN_PROGRESS, _S.COMPLETED)}, None),
     BookingAction.CONFIRM: _Rule({Role.CUSTOMER: (_S.COMPLETED,)}, None),
     BookingAction.CANCEL: _Rule(
         {
@@ -72,6 +77,35 @@ _RULES = {
 }
 
 
+def _cash_owed(booking: Booking) -> Payment | None:
+    return next(
+        (
+            payment
+            for payment in booking.payments
+            if payment.method == PaymentMethod.CASH and payment.status == PaymentStatus.PENDING
+        ),
+        None,
+    )
+
+
+def current_payment(booking: Booking) -> Payment | None:
+    """The payment to show with the booking: the cash still to be paid, or the payment
+    that was made. Failed and unfinished tries are left out."""
+    made = (PaymentStatus.PAID, PaymentStatus.REFUNDED)
+    paid = next((payment for payment in booking.payments if payment.status in made), None)
+    return paid or _cash_owed(booking)
+
+
+def close_payments(booking: Booking) -> None:
+    """End what is waiting and give back what was paid."""
+    for payment in booking.payments:
+        if payment.status == PaymentStatus.PENDING:
+            payment.status = PaymentStatus.CANCELLED
+        elif payment.status == PaymentStatus.PAID:
+            # Only test payments can be paid before the work, so no money is owed.
+            payment.status = PaymentStatus.REFUNDED
+
+
 def _problem(booking: Booking, role: Role, action: BookingAction) -> str | None:
     """Why this person cannot do this now, or None if they can."""
     if booking.status not in _RULES[action].allowed.get(role, ()):
@@ -79,6 +113,8 @@ def _problem(booking: Booking, role: Role, action: BookingAction) -> str | None:
     now = datetime.now(UTC)
     if action == BookingAction.CONFIRM and booking.customer_confirmed_at:
         return "You have already confirmed this work"
+    if action == BookingAction.CASH_RECEIVED and _cash_owed(booking) is None:
+        return "There is no cash payment waiting for this booking"
     if action == BookingAction.START and now < booking.slot.lower - START_EARLY:
         return "You can start this job from 30 minutes before its time"
     if (
@@ -132,7 +168,13 @@ def _push_change(db: Session, booking: Booking) -> None:
     )
 
 
-def _set_status(
+def announce(db: Session, booking: Booking, type: NotificationType, by: User) -> None:
+    """Tell the other side about a change that leaves the status as it is."""
+    _notify(db, booking, type, by)
+    _push_change(db, booking)
+
+
+def set_status(
     db: Session, booking: Booking, to: BookingStatus, user: User | None, reason: str = ""
 ) -> None:
     """Change the status, record it and tell the other side, in the caller's transaction."""
@@ -146,6 +188,8 @@ def _set_status(
         )
     )
     booking.status = to
+    if to == BookingStatus.CANCELLED:
+        close_payments(booking)
     _notify(db, booking, _NOTIFICATIONS[to], user)
     _push_change(db, booking)
 
@@ -179,7 +223,7 @@ def cancel_overdue(db: Session) -> None:
             if booking.status == BookingStatus.PENDING
             else "No payment method was chosen before the start time"
         )
-        _set_status(db, booking, BookingStatus.CANCELLED, None, reason)
+        set_status(db, booking, BookingStatus.CANCELLED, None, reason)
     db.commit()
 
 
@@ -266,6 +310,8 @@ def _with_people(query):
         joinedload(Booking.provider).joinedload(ProviderProfile.user),
         joinedload(Booking.category),
         joinedload(Booking.address),
+        joinedload(Booking.review),
+        selectinload(Booking.payments),
     )
 
 
@@ -308,11 +354,10 @@ def get(db: Session, user: User, booking_id: uuid.UUID) -> Booking:
     return booking
 
 
-def act(
-    db: Session, user: User, booking_id: uuid.UUID, action: BookingAction, reason: str
-) -> Booking:
+def lock_own(db: Session, user: User, booking_id: uuid.UUID) -> Booking:
+    """Find a booking to change. Locked, so two changes at once cannot both start from
+    the same status."""
     cancel_overdue(db)
-    # Locked, so two changes at once cannot both start from the same status.
     booking = db.scalar(
         _own_bookings(user)
         .where(Booking.id == booking_id)
@@ -321,6 +366,13 @@ def act(
     )
     if booking is None:
         raise NotFoundError("Booking not found")
+    return booking
+
+
+def act(
+    db: Session, user: User, booking_id: uuid.UUID, action: BookingAction, reason: str
+) -> Booking:
+    booking = lock_own(db, user, booking_id)
     if problem := _problem(booking, user.role, action):
         raise ConflictError(problem)
     if action not in (BookingAction.REJECT, BookingAction.CANCEL):
@@ -330,9 +382,15 @@ def act(
 
     if action == BookingAction.CONFIRM:
         booking.customer_confirmed_at = datetime.now(UTC)
-        _notify(db, booking, NotificationType.WORK_CONFIRMED, user)
-        _push_change(db, booking)
+        announce(db, booking, NotificationType.WORK_CONFIRMED, user)
+    elif action == BookingAction.CASH_RECEIVED:
+        payment = _cash_owed(booking)
+        payment.status = PaymentStatus.PAID
+        payment.verified_at = datetime.now(UTC)
+        announce(db, booking, NotificationType.PAYMENT_RECEIVED, user)
     else:
-        _set_status(db, booking, _RULES[action].to, user, reason)
+        if action == BookingAction.COMPLETE:
+            commission_service.record(db, booking)
+        set_status(db, booking, _RULES[action].to, user, reason)
     db.commit()
     return get(db, user, booking.id)

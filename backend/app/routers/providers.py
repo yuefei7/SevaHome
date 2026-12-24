@@ -9,20 +9,25 @@ from app.dependencies.auth import ProviderUser
 from app.dependencies.database import DbSession
 from app.models import District, DocumentType, ProviderProfile, User
 from app.schemas.availability import Availability, AvailabilityOut, SlotOut
+from app.schemas.commission import MyCommissionOut
 from app.schemas.provider import (
     ProviderOut,
     ProviderUpdate,
     PublicProviderOut,
     PublicProviderPage,
 )
+from app.schemas.review import PublicReviewOut, PublicReviewPage
 from app.schemas.service import MyServiceOut, OfferedServices, ProviderServiceOut
 from app.schemas.verification import VerificationOut
 from app.services import (
     availability_service,
+    commission_service,
     provider_service,
+    review_service,
     user_service,
     verification_service,
 )
+from app.services.provider_service import SearchOrder
 from app.utils.files import MAX_UPLOAD_BODY
 
 router = APIRouter(prefix="/providers", tags=["Providers"])
@@ -31,6 +36,7 @@ router = APIRouter(prefix="/providers", tags=["Providers"])
 def _to_out(user: User) -> ProviderOut:
     profile = user.provider_profile
     return ProviderOut(
+        id=profile.id,
         full_name=profile.full_name,
         email=user.email,
         phone=user.phone,
@@ -39,6 +45,8 @@ def _to_out(user: User) -> ProviderOut:
         district=profile.district,
         verification_status=profile.verification_status,
         photo_url=profile.photo_url,
+        rating_avg=profile.rating_avg,
+        rating_count=profile.rating_count,
     )
 
 
@@ -56,6 +64,8 @@ def _to_public(profile: ProviderProfile) -> PublicProviderOut:
         years_experience=profile.years_experience,
         district=profile.district,
         photo_url=profile.photo_url,
+        rating_avg=profile.rating_avg,
+        rating_count=profile.rating_count,
         services=[ProviderServiceOut.model_validate(service) for service in services],
         availability=_availability_out(profile),
     )
@@ -71,10 +81,12 @@ def search_providers(
     day: Annotated[
         date | None, Query(alias="date", description="Only workers with a free hour on this date")
     ] = None,
+    min_rating: Annotated[int | None, Query(ge=1, le=5)] = None,
+    sort: SearchOrder = SearchOrder.PRICE,
     limit: Annotated[int, Query(ge=1, le=50)] = 12,
     offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> PublicProviderPage:
-    """Search verified providers, cheapest first."""
+    """Search verified providers, cheapest or best rated first."""
     providers, total = provider_service.search(
         db,
         # PostgreSQL cannot hold a NUL character, so one can never match.
@@ -83,6 +95,8 @@ def search_providers(
         district=district,
         max_rate_paisa=max_rate_paisa,
         day=day,
+        min_rating=min_rating,
+        sort=sort,
         limit=limit,
         offset=offset,
     )
@@ -164,6 +178,18 @@ def submit_my_verification(
     return VerificationOut.model_validate(verification)
 
 
+@router.get("/me/commission")
+def get_my_commission(user: ProviderUser, db: DbSession) -> MyCommissionOut:
+    """How many jobs are still free of commission, and what the provider owes."""
+    mine = commission_service.for_provider(db, user.provider_profile)
+    return MyCommissionOut(
+        free_jobs=commission_service.FREE_JOBS,
+        free_jobs_left=max(0, commission_service.FREE_JOBS - mine.finished_jobs),
+        rate_percent=commission_service.RATE_PERCENT,
+        owed_paisa=mine.owed_paisa,
+    )
+
+
 # Below the /me routes, so that "me" is not read as an id.
 @router.get("/{provider_id}")
 def get_provider(provider_id: uuid.UUID, db: DbSession) -> PublicProviderOut:
@@ -178,3 +204,26 @@ def get_slots(
     """The hours on one date, in Nepal, when a booking can start."""
     provider = provider_service.get_visible(db, provider_id)
     return availability_service.free_slots(db, provider, day)
+
+
+@router.get("/{provider_id}/reviews")
+def get_reviews(
+    provider_id: uuid.UUID,
+    db: DbSession,
+    limit: Annotated[int, Query(ge=1, le=50)] = 5,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+) -> PublicReviewPage:
+    """What customers wrote about a provider, latest first."""
+    reviews, total = review_service.list_for_provider(db, provider_id, limit, offset)
+    items = [
+        PublicReviewOut(
+            id=review.id,
+            rating=review.rating,
+            comment=review.comment,
+            created_at=review.created_at,
+            first_name=review.customer.full_name.split()[0],
+            service=review.booking.category.name,
+        )
+        for review in reviews
+    ]
+    return PublicReviewPage(items=items, total=total)

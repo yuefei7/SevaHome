@@ -29,6 +29,8 @@ import {
 import { useLoad } from '../../lib/useLoad'
 import { useVisible } from '../../lib/useVisible'
 import { useLiveEvents } from '../../live/LiveContext'
+import { PaymentChoice, paymentText } from './Payment'
+import { ReviewSection } from './ReviewSection'
 import { STATUS_LABELS, StatusBadge } from './StatusBadge'
 
 export function BookingPage() {
@@ -66,6 +68,7 @@ export function BookingPage() {
 function nextStep(booking: BookingDetail, isCustomer: boolean): string {
   const worker = booking.provider_name
   const customer = booking.customer_name
+  const paid = booking.payment?.status === 'paid'
   switch (booking.status) {
     case 'pending':
       return isCustomer
@@ -73,12 +76,12 @@ function nextStep(booking: BookingDetail, isCustomer: boolean): string {
         : 'Answer within 24 hours, or the request is cancelled. You see the full address and phone number once you accept.'
     case 'accepted':
       return isCustomer
-        ? `${worker} said yes. Confirm that you will pay in cash to make the booking final.`
-        : `Waiting for ${customer} to confirm the payment. The booking is final after that.`
+        ? `${worker} said yes. Choose how to pay to make the booking final.`
+        : `Waiting for ${customer} to choose how to pay. The booking is final after that.`
     case 'confirmed':
       return isCustomer
-        ? `${worker} will come at the time below. Pay in cash when the work is done.`
-        : 'You can start the job from 30 minutes before its time. The customer pays you in cash.'
+        ? `${worker} will come at the time below. ${paid ? 'You have already paid.' : 'Pay in cash when the work is done.'}`
+        : `You can start the job from 30 minutes before its time. ${paid ? `${customer} has already paid.` : 'The customer pays you in cash.'}`
     case 'in_progress':
       return isCustomer ? `${worker} is working.` : 'Mark the job as finished when you are done.'
     case 'completed':
@@ -100,9 +103,9 @@ function nextStep(booking: BookingDetail, isCustomer: boolean): string {
 const BUTTONS: Record<BookingAction, string> = {
   accept: 'Accept',
   reject: 'Decline',
-  'choose-cash': 'Confirm and pay in cash',
   start: 'Start job',
   complete: 'Mark as finished',
+  'cash-received': 'I received the cash',
   confirm: 'Confirm the work is done',
   cancel: 'Cancel booking',
 }
@@ -118,7 +121,7 @@ function Details({
 }) {
   const isCustomer = useAuth().user?.role === 'customer'
   const location = useLocation()
-  const justSent = Boolean((location.state as { justSent?: boolean } | null)?.justSent)
+  const arrived = location.state as { justSent?: boolean; payment?: 'paid' | 'failed' } | null
   const visible = useVisible()
 
   // This page shows what the notifications about the booking say, so they are read.
@@ -139,15 +142,28 @@ function Details({
         {booking.category.name}{' '}
         {isCustomer ? `with ${booking.provider_name}` : `for ${booking.customer_name}`}
       </h1>
-      {justSent && booking.status === 'pending' && (
+      {arrived?.justSent && booking.status === 'pending' && (
         <div className="mt-6">
           <SuccessMessage>Request sent</SuccessMessage>
+        </div>
+      )}
+      {arrived?.payment === 'paid' && booking.status === 'confirmed' && (
+        <div className="mt-6">
+          <SuccessMessage>Payment received. Your booking is confirmed</SuccessMessage>
+        </div>
+      )}
+      {arrived?.payment === 'failed' && booking.payment_methods.length > 0 && (
+        <div className="mt-6">
+          <ErrorMessage>The payment did not go through. Try again or pay in cash.</ErrorMessage>
         </div>
       )}
       <div className="mt-5">
         <StatusBadge status={booking.status} />
         <p className="mt-3">{nextStep(booking, isCustomer)}</p>
       </div>
+      {booking.payment_methods.length > 0 && (
+        <PaymentChoice booking={booking} onChange={onChange} />
+      )}
       <Actions booking={booking} isCustomer={isCustomer} onChange={onChange} />
       <Link
         to={`../../messages/${booking.conversation_id}`}
@@ -164,6 +180,14 @@ function Details({
           {formatTime(booking.start)} to {formatTime(booking.end)} ({formatHours(booking.hours)})
         </Fact>
         <Fact label="Price">{formatRupees(booking.price_paisa)}</Fact>
+        {booking.payment && <Fact label="Payment">{paymentText(booking.payment)}</Fact>}
+        {booking.commission_paisa !== null && (
+          <Fact label="Commission">
+            {booking.commission_paisa === 0
+              ? 'Free for this job'
+              : `${formatRupees(booking.commission_paisa)} to Sewa Home. You keep ${formatRupees(booking.price_paisa - booking.commission_paisa)}.`}
+          </Fact>
+        )}
         <Fact label="Address">
           {booking.address ? formatAddress(booking.address) : booking.district}
         </Fact>
@@ -179,6 +203,8 @@ function Details({
         )}
         {booking.care_notes && <Fact label="Care details">{booking.care_notes}</Fact>}
       </dl>
+
+      <ReviewSection booking={booking} onChange={onChange} />
 
       <section className="mt-10">
         <h2 className="text-xl font-bold">History</h2>

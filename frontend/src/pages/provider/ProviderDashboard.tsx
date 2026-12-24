@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { DISTRICTS, type District } from '../../api/auth'
+import { getMyCommission, type MyCommission } from '../../api/commission'
 import { toFormErrors } from '../../api/errors'
 import {
   getProviderProfile,
@@ -11,6 +12,7 @@ import {
 } from '../../api/profiles'
 import { useAuth } from '../../auth/AuthContext'
 import { Avatar } from '../../components/Avatar'
+import { RatingSummary } from '../../components/Stars'
 import {
   ErrorMessage,
   LoadError,
@@ -22,6 +24,7 @@ import {
   TextArea,
   TextField,
 } from '../../components/ui'
+import { formatRupees } from '../../lib/format'
 import { fileProblem } from '../../lib/files'
 import { useForm } from '../../lib/useForm'
 import { useLoad } from '../../lib/useLoad'
@@ -43,19 +46,34 @@ const VERIFICATION: Record<VerificationStatus, { title: string; note: string }> 
   },
 }
 
+const load = () => Promise.all([getProviderProfile(), getMyCommission()])
+
 export function ProviderDashboard() {
-  const { state, reload, refresh } = useLoad(getProviderProfile)
+  const { state, reload, refresh } = useLoad(load)
   useLiveEvents((event) => {
-    if (event.type === 'notification.new' && event.notification.type.startsWith('id_')) refresh()
+    if (event.type === 'notification.new' && event.notification.type.match(/^(id|review)_/)) refresh()
   })
   if (state.status === 'loading') return <Loading />
   if (state.status === 'error') return <LoadError onRetry={reload} />
+  const [profile, commission] = state.data
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-12">
       <h1 className="text-3xl font-bold tracking-tight">Your worker profile</h1>
-      <StatusNote status={state.data.verification_status} />
-      <PhotoForm profile={state.data} />
-      <ProfileForm profile={state.data} />
+      <StatusNote status={profile.verification_status} />
+      {profile.rating_count > 0 && (
+        <p className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-1">
+          <RatingSummary average={profile.rating_avg} count={profile.rating_count} />
+          <Link
+            to={`/workers/${profile.id}`}
+            className="font-semibold text-brand underline underline-offset-2"
+          >
+            See your public page
+          </Link>
+        </p>
+      )}
+      <CommissionNote commission={commission} />
+      <PhotoForm profile={profile} />
+      <ProfileForm profile={profile} />
     </div>
   )
 }
@@ -83,6 +101,25 @@ function StatusNote({ status }: { status: VerificationStatus }) {
         </Link>
       )}
     </div>
+  )
+}
+
+function CommissionNote({ commission }: { commission: MyCommission }) {
+  const { free_jobs, free_jobs_left, rate_percent, owed_paisa } = commission
+  return (
+    <section className="mt-8">
+      <h2 className="text-xl font-bold">Commission</h2>
+      <p className="mt-2">
+        {free_jobs_left > 0
+          ? `Your first ${free_jobs} finished jobs are free, and you have ${free_jobs_left} left. After that, Sewa Home takes ${rate_percent}% of the price of each job.`
+          : `Sewa Home takes ${rate_percent}% of the price of each job you finish.`}
+      </p>
+      {owed_paisa > 0 && (
+        <p className="mt-2 font-semibold">
+          You owe Sewa Home {formatRupees(owed_paisa)} from jobs paid in cash.
+        </p>
+      )}
+    </section>
   )
 }
 
