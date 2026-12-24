@@ -55,13 +55,13 @@ function Content({ latest: initial }: { latest: Verification | null }) {
           {formatDate(latest.created_at)}. The answer will appear on this page.
         </p>
         <p className="mt-3 text-neutral-700">
-          While you wait, add your{' '}
-          <Link to="/provider/services" className={inlineLink}>
-            services and prices
-          </Link>{' '}
-          and your{' '}
+          While you wait, set your{' '}
           <Link to="/provider/availability" className={inlineLink}>
             working hours
+          </Link>{' '}
+          and check your{' '}
+          <Link to="/provider/services" className={inlineLink}>
+            services and prices
           </Link>
           .
         </p>

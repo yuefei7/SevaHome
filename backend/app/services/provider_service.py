@@ -39,9 +39,9 @@ def list_services(db: Session, profile: ProviderProfile) -> list[ProviderService
     )
 
 
-def replace_services(db: Session, profile: ProviderProfile, offered: list[OfferedService]) -> None:
-    """Make the offered services match the list. Rows that stay keep their id, and
-    services in hidden categories are left alone."""
+def set_services(db: Session, profile: ProviderProfile, offered: list[OfferedService]) -> None:
+    """Make the offered services match the list, leaving the commit to the caller. Rows
+    that stay keep their id, and services in hidden categories are left alone."""
     rates = {item.category_id: item.hourly_rate_paisa for item in offered}
     if len(rates) != len(offered):
         raise InvalidFieldError("services", "Each service can be listed only once")
@@ -67,6 +67,10 @@ def replace_services(db: Session, profile: ProviderProfile, offered: list[Offere
         ProviderService(provider_id=profile.id, category_id=category_id, hourly_rate_paisa=rate)
         for category_id, rate in rates.items()
     )
+
+
+def replace_services(db: Session, profile: ProviderProfile, offered: list[OfferedService]) -> None:
+    set_services(db, profile, offered)
     db.commit()
 
 

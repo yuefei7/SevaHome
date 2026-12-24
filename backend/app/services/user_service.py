@@ -6,7 +6,7 @@ from app.core.errors import FieldConflictError
 from app.core.security import hash_password
 from app.models import CustomerProfile, ProviderProfile, Role, User, VerificationStatus
 from app.schemas.user import CustomerRegister, ProviderRegister
-from app.services.provider_service import lock_profile
+from app.services.provider_service import lock_profile, set_services
 
 _UNIQUE_FIELDS = {
     "uq_users_email": ("email", "An account with this email already exists"),
@@ -50,6 +50,8 @@ def create_provider(db: Session, data: ProviderRegister) -> User:
     )
     db.add(user)
     _flush_unique(db)
+    # Not committed yet, so a refused service means that no account is created either.
+    set_services(db, user.provider_profile, data.services)
     return user
 
 
