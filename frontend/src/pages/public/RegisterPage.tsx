@@ -8,6 +8,7 @@ import {
   ErrorMessage,
   LoadError,
   Loading,
+  MultiSelectField,
   SelectField,
   SubmitButton,
   TextField,
@@ -183,42 +184,18 @@ function JobsField({
 }) {
   const { state, reload } = useLoad(listCategories)
 
-  function toggle(id: string) {
-    const next = new Set(chosen)
-    if (!next.delete(id)) next.add(id)
-    onChange(next)
-  }
-
+  if (state.status === 'loading') return <Loading />
+  if (state.status === 'error') return <LoadError onRetry={reload} />
   return (
-    <fieldset>
-      <legend className="text-sm font-semibold">Which jobs are you interested in?</legend>
-      {state.status === 'loading' && <Loading />}
-      {state.status === 'error' && <LoadError onRetry={reload} />}
-      {state.status === 'done' && (
-        <div className="mt-2 flex flex-wrap gap-2">
-          {state.data.map(({ id, name }) => (
-            <label
-              key={id}
-              className="cursor-pointer rounded-lg border border-neutral-400 px-3 py-2 text-sm font-semibold has-checked:border-brand has-checked:bg-brand has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand"
-            >
-              <input
-                type="checkbox"
-                name="category_ids"
-                checked={chosen.has(id)}
-                onChange={() => toggle(id)}
-                className="sr-only"
-              />
-              {name}
-            </label>
-          ))}
-        </div>
-      )}
-      <p
-        role={error ? 'alert' : undefined}
-        className={`mt-2 text-sm ${error ? 'text-red-700' : 'text-neutral-600'}`}
-      >
-        {error ?? 'Choose one or more. You set your prices after signing up.'}
-      </p>
-    </fieldset>
+    <MultiSelectField
+      label="Which jobs are you interested in?"
+      name="category_ids"
+      placeholder="Choose your jobs"
+      hint="Choose one or more. You set your prices after signing up."
+      options={state.data.map(({ id, name }) => ({ value: id, label: name }))}
+      chosen={chosen}
+      onChange={onChange}
+      error={error}
+    />
   )
 }

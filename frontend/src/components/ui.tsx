@@ -1,5 +1,5 @@
-import { CircleAlert, CircleCheck, LoaderCircle } from 'lucide-react'
-import { type ComponentProps, type ReactNode, useId } from 'react'
+import { ChevronDown, CircleAlert, CircleCheck, LoaderCircle } from 'lucide-react'
+import { type ComponentProps, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 
 const control =
   'mt-1.5 block w-full rounded-lg border bg-white px-3.5 py-2.5 text-base transition-colors ' +
@@ -90,6 +90,107 @@ export function SelectField({
         {...describe(id, { error, hint })}
         className={`${control} ${borderFor(error)}`}
       />
+    </FieldShell>
+  )
+}
+
+/** A dropdown that lets people tick more than one option. */
+export function MultiSelectField({
+  label,
+  error,
+  hint,
+  name,
+  placeholder,
+  options,
+  chosen,
+  onChange,
+}: FieldProps & {
+  name: string
+  placeholder: string
+  options: { value: string; label: string }[]
+  chosen: ReadonlySet<string>
+  onChange: (chosen: ReadonlySet<string>) => void
+}) {
+  const id = useId()
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
+
+  // Close when the person clicks or tabs to something else on the page.
+  useEffect(() => {
+    if (!open) return
+    const closeIfOutside = (event: Event) => {
+      if (!box.current?.contains(event.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', closeIfOutside)
+    document.addEventListener('focusin', closeIfOutside)
+    return () => {
+      document.removeEventListener('pointerdown', closeIfOutside)
+      document.removeEventListener('focusin', closeIfOutside)
+    }
+  }, [open])
+
+  function toggle(value: string) {
+    const next = new Set(chosen)
+    if (!next.delete(value)) next.add(value)
+    onChange(next)
+  }
+
+  const chosenLabels = options.filter(({ value }) => chosen.has(value)).map(({ label }) => label)
+  const summary = chosenLabels.join(', ') || placeholder
+  return (
+    <FieldShell {...{ label, error, hint, id }}>
+      <div
+        ref={box}
+        className="relative"
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && open) {
+            setOpen(false)
+            button.current?.focus()
+          }
+        }}
+      >
+        <button
+          ref={button}
+          type="button"
+          name={name}
+          aria-label={`${label} ${summary}`}
+          aria-expanded={open}
+          aria-controls={`${id}-options`}
+          aria-describedby={error || hint ? `${id}-note` : undefined}
+          id={id}
+          onClick={() => setOpen(!open)}
+          className={`${control} ${borderFor(error)} flex items-center justify-between gap-3 text-left`}
+        >
+          <span>{summary}</span>
+          <ChevronDown
+            className={`size-5 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
+            aria-hidden
+          />
+        </button>
+        <div
+          id={`${id}-options`}
+          role="group"
+          aria-label={label}
+          hidden={!open}
+          className="absolute inset-x-0 top-full z-10 mt-1 max-h-72 overflow-y-auto rounded-lg border border-neutral-400 bg-white py-1 shadow-lg"
+        >
+          {options.map((option) => (
+            <label
+              key={option.value}
+              className="flex cursor-pointer items-center gap-3 px-3.5 py-2.5 hover:bg-lavender has-focus-visible:bg-lavender"
+            >
+              <input
+                type="checkbox"
+                checked={chosen.has(option.value)}
+                onChange={() => toggle(option.value)}
+                className="size-4.5 shrink-0 accent-brand"
+              />
+              {option.label}
+            </label>
+          ))}
+        </div>
+      </div>
     </FieldShell>
   )
 }
