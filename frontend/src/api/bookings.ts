@@ -44,6 +44,7 @@ export interface Booking {
 }
 
 export interface BookingDetail extends Booking {
+  conversation_id: string
   history: { status: BookingStatus; at: string; by: Role | null; reason: string }[]
 }
 

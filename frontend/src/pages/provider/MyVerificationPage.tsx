@@ -20,15 +20,19 @@ import { fileProblem } from '../../lib/files'
 import { formatDate } from '../../lib/format'
 import { useForm } from '../../lib/useForm'
 import { useLoad } from '../../lib/useLoad'
+import { useLiveEvents } from '../../live/LiveContext'
 
 export function MyVerificationPage() {
-  const { state, reload } = useLoad(getMyVerification)
+  const { state, reload, refresh } = useLoad(getMyVerification)
+  useLiveEvents((event) => {
+    if (event.type === 'notification.new' && event.notification.type.startsWith('id_')) refresh()
+  })
   if (state.status === 'loading') return <Loading />
   if (state.status === 'error') return <LoadError onRetry={reload} />
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-12">
       <h1 className="text-3xl font-bold tracking-tight">ID check</h1>
-      <Content latest={state.data} />
+      <Content key={`${state.data?.created_at} ${state.data?.status}`} latest={state.data} />
     </div>
   )
 }

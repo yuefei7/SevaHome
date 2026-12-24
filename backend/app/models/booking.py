@@ -3,9 +3,22 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 from enum import StrEnum
+from typing import TYPE_CHECKING
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, SmallInteger, String, text
+from sqlalchemy import (
+    CheckConstraint,
+    ColumnElement,
+    DateTime,
+    ForeignKey,
+    Index,
+    SmallInteger,
+    String,
+    and_,
+    or_,
+    text,
+)
 from sqlalchemy.dialects.postgresql import TSTZRANGE, ExcludeConstraint, Range
+from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, checked_enum
@@ -13,6 +26,9 @@ from app.models.customer import Address, CustomerProfile
 from app.models.provider import ProviderProfile
 from app.models.service import ServiceCategory
 from app.models.user import User
+
+if TYPE_CHECKING:
+    from app.models.chat import Conversation
 
 
 class BookingStatus(StrEnum):
@@ -85,6 +101,22 @@ class Booking(Base):
     history: Mapped[list[BookingStatusHistory]] = relationship(
         order_by="BookingStatusHistory.created_at"
     )
+    conversation: Mapped[Conversation] = relationship(back_populates="booking")
+
+    @hybrid_property
+    def is_open(self) -> bool:
+        """Until the customer confirms the work, or the booking is declined or cancelled."""
+        return self.status in ACTIVE_STATUSES or (
+            self.status == BookingStatus.COMPLETED and self.customer_confirmed_at is None
+        )
+
+    @is_open.inplace.expression
+    @classmethod
+    def _is_open_sql(cls) -> ColumnElement[bool]:
+        return or_(
+            cls.status.in_(ACTIVE_STATUSES),
+            and_(cls.status == BookingStatus.COMPLETED, cls.customer_confirmed_at.is_(None)),
+        )
 
 
 class BookingStatusHistory(Base):

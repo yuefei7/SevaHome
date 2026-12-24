@@ -239,3 +239,14 @@ export function Pager({
     </div>
   )
 }
+
+export function CountBadge({ count, label }: { count: number; label: string }) {
+  return (
+    <span className="grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1.5 text-xs font-bold text-white tabular-nums">
+      <span>
+        {count > 99 ? '99+' : count}
+        <span className="sr-only"> {label}</span>
+      </span>
+    </span>
+  )
+}

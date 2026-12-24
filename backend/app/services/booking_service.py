@@ -14,13 +14,21 @@ from app.models import (
     Booking,
     BookingStatus,
     BookingStatusHistory,
+    Conversation,
     CustomerProfile,
+    NotificationType,
     ProviderProfile,
     Role,
     User,
 )
-from app.services import address_service, availability_service, provider_service
+from app.services import (
+    address_service,
+    availability_service,
+    notification_service,
+    provider_service,
+)
 from app.utils.nepal_time import nepal_date
+from app.websocket.events import EventType, push
 
 ANSWER_WITHIN = timedelta(hours=24)
 CUSTOMER_CANCELS_BEFORE = timedelta(hours=2)
@@ -86,10 +94,48 @@ def available_actions(booking: Booking, role: Role) -> list[BookingAction]:
     return [action for action in BookingAction if _problem(booking, role, action) is None]
 
 
+_NOTIFICATIONS = {
+    _S.ACCEPTED: NotificationType.BOOKING_ACCEPTED,
+    _S.REJECTED: NotificationType.BOOKING_REJECTED,
+    _S.CONFIRMED: NotificationType.BOOKING_CONFIRMED,
+    _S.IN_PROGRESS: NotificationType.BOOKING_STARTED,
+    _S.COMPLETED: NotificationType.BOOKING_COMPLETED,
+    _S.CANCELLED: NotificationType.BOOKING_CANCELLED,
+}
+
+
+def _notify(db: Session, booking: Booking, type: NotificationType, by: User | None) -> None:
+    """Tell everyone in the booking except the person who made the change."""
+    customer, provider = booking.customer, booking.provider
+    for person, other in ((customer, provider), (provider, customer)):
+        if by is None or person.user_id != by.id:
+            notification_service.add(
+                db,
+                person.user_id,
+                type,
+                booking_id=booking.id,
+                service=booking.category.name,
+                start=booking.slot.lower.astimezone(UTC),
+                other_name=other.full_name,
+                by=by.role if by else None,
+            )
+
+
+def _push_change(db: Session, booking: Booking) -> None:
+    """Have both sides' open pages load the booking again."""
+    push(
+        db,
+        (booking.customer.user_id, booking.provider.user_id),
+        EventType.BOOKING_STATUS_CHANGED,
+        booking_id=booking.id,
+        status=booking.status,
+    )
+
+
 def _set_status(
     db: Session, booking: Booking, to: BookingStatus, user: User | None, reason: str = ""
 ) -> None:
-    """Change the status and record it, in the caller's transaction."""
+    """Change the status, record it and tell the other side, in the caller's transaction."""
     db.add(
         BookingStatusHistory(
             booking_id=booking.id,
@@ -100,6 +146,8 @@ def _set_status(
         )
     )
     booking.status = to
+    _notify(db, booking, _NOTIFICATIONS[to], user)
+    _push_change(db, booking)
 
 
 def cancel_overdue(db: Session) -> None:
@@ -198,6 +246,9 @@ def create(
             booking_id=booking.id, to_status=BookingStatus.PENDING, changed_by=user.id
         )
     )
+    db.add(Conversation(booking_id=booking.id))
+    _notify(db, booking, NotificationType.BOOKING_REQUESTED, user)
+    push(db, [provider.user_id], EventType.BOOKING_CREATED, booking_id=booking.id)
     db.commit()
     return get(db, user, booking.id)
 
@@ -225,15 +276,8 @@ def list_page(
     for the customer until they confirm it."""
     cancel_overdue(db)
     query = _own_bookings(user)
-    still_open = Booking.status.in_(ACTIVE_STATUSES)
-    if user.role == Role.CUSTOMER:
-        still_open = or_(
-            still_open,
-            and_(
-                Booking.status == BookingStatus.COMPLETED,
-                Booking.customer_confirmed_at.is_(None),
-            ),
-        )
+    is_customer = user.role == Role.CUSTOMER
+    still_open = Booking.is_open if is_customer else Booking.status.in_(ACTIVE_STATUSES)
     if is_open is not None:
         query = query.where(still_open if is_open else ~still_open)
 
@@ -253,7 +297,10 @@ def get(db: Session, user: User, booking_id: uuid.UUID) -> Booking:
     booking = db.scalar(
         _with_people(_own_bookings(user))
         .where(Booking.id == booking_id)
-        .options(selectinload(Booking.history).joinedload(BookingStatusHistory.changed_by_user))
+        .options(
+            selectinload(Booking.history).joinedload(BookingStatusHistory.changed_by_user),
+            joinedload(Booking.conversation),
+        )
         .execution_options(populate_existing=True)
     )
     if booking is None:
@@ -283,6 +330,8 @@ def act(
 
     if action == BookingAction.CONFIRM:
         booking.customer_confirmed_at = datetime.now(UTC)
+        _notify(db, booking, NotificationType.WORK_CONFIRMED, user)
+        _push_change(db, booking)
     else:
         _set_status(db, booking, _RULES[action].to, user, reason)
     db.commit()

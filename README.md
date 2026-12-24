@@ -12,6 +12,8 @@ domestic workers. FastAPI and PostgreSQL on the backend, React on the frontend.
 - Workers set their weekly working hours, and customers book a free time in whole hours.
 - A booking moves from request to accepted, confirmed, in progress and finished, and either side
   can cancel it within the rules below. Two people can never book the same worker at the same time.
+- The two sides of a booking can chat, and see when the other is online, typing or has read a message.
+- New requests, changes of status, messages and ID decisions appear at once, without reloading.
 - Administrators can see the list of users, check IDs, and add, edit or hide services.
 - Each role can reach only its own pages and API routes.
 
@@ -134,10 +136,12 @@ header that the host's proxy always overwrites, or visitors can get around the l
 | `backend/app/services` | Business rules |
 | `backend/app/models` | Database tables |
 | `backend/app/schemas` | Request and response shapes, with validation |
+| `backend/app/websocket` | Live connections, their tickets and the events sent over them |
 | `backend/app/dependencies` | Database session, signed-in user and role checks |
 | `backend/alembic/versions` | Database migrations |
 | `frontend/src/pages` | Screens, grouped by role |
 | `frontend/src/api` | Calls to the backend |
+| `frontend/src/live` | The live connection, and the hook that pages use to react to events |
 | `frontend/src/auth` | Signed-in state and page access by role |
 
 After changing a model, create a migration, read it, then apply it:
@@ -171,6 +175,34 @@ alembic upgrade head
   are shared from then until the work is finished.
 - Working hours and dates follow the clock in Nepal. The database stores UTC.
 - The price is copied to the booking, so changing a rate later does not affect it.
+
+## How chat and live updates work
+
+- Every booking has one chat, made together with the booking. Both sides can write from the request
+  until the booking is declined, cancelled, or confirmed as done by the customer. After that the
+  chat can still be read. A session can send 40 messages a minute.
+- Each signed-in customer or worker has one WebSocket, `/api/v1/ws`. The browser first asks
+  `POST /auth/ws-ticket` for a ticket that works once, within 30 seconds, so no lasting token is
+  ever part of an address. Logging out closes the connection at once, and a suspended or expired
+  session is closed within a minute.
+- Everything is saved in PostgreSQL first and sent afterwards. If saving fails, nothing is sent.
+- If the connection drops, the browser connects again by itself and loads what it missed.
+
+| Event | Sent to | When |
+| --- | --- | --- |
+| `booking.created` | Worker | A customer asks for a time |
+| `booking.status_changed` | Both sides | The booking changes, or the customer confirms the work |
+| `message.new`, `message.read` | Both sides | A message is saved, or seen |
+| `notification.new`, `notification.read` | The person | A notification is saved, or read |
+| `presence.changed` | People with an open chat | Someone comes online or leaves |
+| `typing` | The other side | Someone is writing |
+
+- Whoever makes a change gets no notification of it. Chat messages are counted under Messages, not
+  under Notifications.
+- The list of connections is kept in memory, so **run one server process**. More than one would need
+  Redis Pub/Sub to pass events between them.
+- On Render's free plan, an open tab keeps the site awake, because it sends a small message every 30
+  seconds.
 
 ## How ID checks and files work
 

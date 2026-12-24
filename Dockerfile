@@ -19,5 +19,5 @@ RUN useradd --system app
 USER app
 
 # Tables are brought up to date before the server starts. One server process,
-# because the login limit is counted in memory.
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+# because the login limit and the list of live connections are kept in memory.
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --ws-max-size 4096"]

@@ -1,24 +1,41 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 type State<T> = { status: 'loading' } | { status: 'error' } | { status: 'done'; data: T }
 
-/** Load data when the page opens or `load` changes. Pass a stable function. */
+/** Load data when the page opens or `load` changes. Pass a stable function.
+ *  `reload` starts over. `refresh` keeps showing the old data until the new data is here,
+ *  and also if it cannot be loaded. `replace` shows data that came another way. */
 export function useLoad<T>(load: () => Promise<T>) {
   const [state, setState] = useState<State<T>>({ status: 'loading' })
-  const [attempt, setAttempt] = useState(0)
+  // Only the latest request counts, whichever answers last.
+  const latest = useRef(0)
+
+  const refresh = useCallback(() => {
+    const request = ++latest.current
+    load().then(
+      (data) => request === latest.current && setState({ status: 'done', data }),
+      () =>
+        request === latest.current &&
+        setState((current) => (current.status === 'done' ? current : { status: 'error' })),
+    )
+  }, [load])
+
+  const reload = useCallback(() => {
+    setState({ status: 'loading' })
+    refresh()
+  }, [refresh])
+
+  const replace = useCallback((data: T) => {
+    latest.current += 1
+    setState({ status: 'done', data })
+  }, [])
 
   useEffect(() => {
-    let current = true
-    setState({ status: 'loading' })
-    load().then(
-      (data) => current && setState({ status: 'done', data }),
-      () => current && setState({ status: 'error' }),
-    )
+    reload()
     return () => {
-      current = false
+      latest.current += 1
     }
-  }, [load, attempt])
+  }, [reload])
 
-  const reload = useCallback(() => setAttempt((n) => n + 1), [])
-  return { state, reload }
+  return { state, reload, refresh, replace }
 }

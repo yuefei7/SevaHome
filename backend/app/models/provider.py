@@ -59,3 +59,7 @@ class ProviderProfile(Base):
     availability: Mapped[list[AvailabilityRule]] = relationship(
         cascade="all, delete-orphan", passive_deletes=True, order_by="AvailabilityRule.weekday"
     )
+
+    @property
+    def photo_url(self) -> str | None:
+        return f"/api/v1/photos/{self.photo_id}" if self.photo_id else None

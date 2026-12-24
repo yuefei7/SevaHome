@@ -63,6 +63,7 @@ def _to_detail(booking: Booking, user: User) -> BookingDetailOut:
             )
             for change in booking.history
         ],
+        conversation_id=booking.conversation.id,
     )
 
 

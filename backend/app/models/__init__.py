@@ -14,8 +14,10 @@ from app.models.booking import (
     BookingStatus,
     BookingStatusHistory,
 )
+from app.models.chat import Conversation, Message
 from app.models.customer import Address, CustomerProfile
 from app.models.file import StoredFile
+from app.models.notification import Notification, NotificationType
 from app.models.provider import District, ProviderProfile, VerificationStatus
 from app.models.service import ProviderService, ServiceCategory
 from app.models.user import RefreshToken, Role, User
@@ -29,9 +31,13 @@ __all__ = [
     "Booking",
     "BookingStatus",
     "BookingStatusHistory",
+    "Conversation",
     "CustomerProfile",
     "District",
     "DocumentType",
+    "Message",
+    "Notification",
+    "NotificationType",
     "ProviderProfile",
     "ProviderService",
     "ProviderVerification",

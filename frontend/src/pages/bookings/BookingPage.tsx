@@ -1,4 +1,5 @@
-import { type ReactNode, useCallback, useState } from 'react'
+import { MessageCircle } from 'lucide-react'
+import { type ReactNode, useCallback, useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import {
   actOnBooking,
@@ -7,6 +8,7 @@ import {
   getBooking,
 } from '../../api/bookings'
 import { nullIfMissing, toFormErrors } from '../../api/errors'
+import { readAllNotifications } from '../../api/notifications'
 import { useAuth } from '../../auth/AuthContext'
 import {
   ErrorMessage,
@@ -25,12 +27,22 @@ import {
   formatTime,
 } from '../../lib/format'
 import { useLoad } from '../../lib/useLoad'
+import { useVisible } from '../../lib/useVisible'
+import { useLiveEvents } from '../../live/LiveContext'
 import { STATUS_LABELS, StatusBadge } from './StatusBadge'
 
 export function BookingPage() {
   const { id } = useParams()
   const load = useCallback(() => nullIfMissing(getBooking(id!)), [id])
-  const { state, reload } = useLoad(load)
+  const { state, reload, refresh, replace } = useLoad(load)
+  useLiveEvents((event) => {
+    if (
+      event.type === 'connected' ||
+      (event.type === 'booking.status_changed' && event.booking_id === id)
+    ) {
+      refresh()
+    }
+  })
   if (state.status === 'loading') return <Loading />
   if (state.status === 'error') return <LoadError onRetry={reload} />
   if (!state.data) {
@@ -47,7 +59,7 @@ export function BookingPage() {
       </div>
     )
   }
-  return <Details initial={state.data} />
+  return <Details booking={state.data} onChange={replace} />
 }
 
 /** What happens next, in the words of the person reading it. */
@@ -97,11 +109,22 @@ const BUTTONS: Record<BookingAction, string> = {
 
 const PEOPLE = { customer: 'customer', provider: 'worker', admin: 'administrator' }
 
-function Details({ initial }: { initial: BookingDetail }) {
+function Details({
+  booking,
+  onChange,
+}: {
+  booking: BookingDetail
+  onChange: (booking: BookingDetail) => void
+}) {
   const isCustomer = useAuth().user?.role === 'customer'
   const location = useLocation()
   const justSent = Boolean((location.state as { justSent?: boolean } | null)?.justSent)
-  const [booking, setBooking] = useState(initial)
+  const visible = useVisible()
+
+  // This page shows what the notifications about the booking say, so they are read.
+  useEffect(() => {
+    if (visible) readAllNotifications(booking.id).catch(() => {})
+  }, [visible, booking])
 
   return (
     <div className="mx-auto w-full max-w-2xl px-4 py-12">
@@ -125,7 +148,15 @@ function Details({ initial }: { initial: BookingDetail }) {
         <StatusBadge status={booking.status} />
         <p className="mt-3">{nextStep(booking, isCustomer)}</p>
       </div>
-      <Actions booking={booking} isCustomer={isCustomer} onChange={setBooking} />
+      <Actions booking={booking} isCustomer={isCustomer} onChange={onChange} />
+      <Link
+        to={`../../messages/${booking.conversation_id}`}
+        relative="path"
+        className="mt-6 inline-flex items-center gap-2 font-semibold text-brand underline underline-offset-2"
+      >
+        <MessageCircle className="size-5" aria-hidden />
+        {isCustomer ? 'Message the worker' : 'Message the customer'}
+      </Link>
 
       <dl className="mt-10 divide-y divide-neutral-200 border-y border-neutral-200">
         <Fact label="Date">{formatDay(booking.start)}</Fact>

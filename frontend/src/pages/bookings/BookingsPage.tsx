@@ -5,6 +5,7 @@ import { useAuth } from '../../auth/AuthContext'
 import { FilterButton, LoadError, Loading, Pager } from '../../components/ui'
 import { formatDay, formatHours, formatRupees, formatTime } from '../../lib/format'
 import { useLoad } from '../../lib/useLoad'
+import { useLiveEvents } from '../../live/LiveContext'
 import { StatusBadge } from './StatusBadge'
 
 const PAGE_SIZE = 10
@@ -20,7 +21,10 @@ export function BookingsPage() {
     () => listBookings({ open: !past, limit: PAGE_SIZE, offset }),
     [past, offset],
   )
-  const { state, reload } = useLoad(load)
+  const { state, reload, refresh } = useLoad(load)
+  useLiveEvents(({ type }) => {
+    if (type === 'connected' || type.startsWith('booking.')) refresh()
+  })
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6">

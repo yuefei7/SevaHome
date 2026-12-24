@@ -1,11 +1,73 @@
-import { House } from 'lucide-react'
+import { Bell, House, type LucideIcon, MessageCircle } from 'lucide-react'
 import { useState } from 'react'
 import { Link, Outlet } from 'react-router'
+import type { User } from '../api/auth'
+import { getUnread } from '../api/notifications'
 import { useAuth } from '../auth/AuthContext'
 import { HOME_BY_ROLE } from '../auth/routes'
-import { LoadError, Loading } from './ui'
+import { useLoad } from '../lib/useLoad'
+import { useLiveEvents } from '../live/LiveContext'
+import { LiveToast } from './LiveToast'
+import { CountBadge, LoadError, Loading } from './ui'
 
 const linkStyle = 'rounded-lg px-2 py-2 text-sm font-semibold hover:bg-lavender sm:px-4 sm:text-base'
+
+function IconLink({
+  to,
+  label,
+  icon: Icon,
+  count,
+}: {
+  to: string
+  label: string
+  icon: LucideIcon
+  count: number
+}) {
+  return (
+    <Link to={to} title={label} className="relative rounded-lg p-2 hover:bg-lavender">
+      <Icon className="size-6" aria-hidden />
+      <span className="sr-only">{label}</span>
+      {count > 0 && (
+        <span className="absolute -top-0.5 -right-0.5">
+          <CountBadge count={count} label="new" />
+        </span>
+      )}
+    </Link>
+  )
+}
+
+/** Messages and notifications, with how many are new. */
+function LiveLinks({ user }: { user: User }) {
+  const { state, refresh } = useLoad(getUnread)
+  useLiveEvents(({ type }) => {
+    if (
+      type === 'connected' ||
+      type.startsWith('message.') ||
+      type.startsWith('notification.')
+    ) {
+      refresh()
+    }
+  })
+  const unread = state.status === 'done' ? state.data : { messages: 0, notifications: 0 }
+  const home = HOME_BY_ROLE[user.role]
+  return (
+    <>
+      <IconLink
+        to={`${home}/messages`}
+        label="Messages"
+        icon={MessageCircle}
+        count={unread.messages}
+      />
+      <IconLink
+        to={`${home}/notifications`}
+        label="Notifications"
+        icon={Bell}
+        count={unread.notifications}
+      />
+      <LiveToast user={user} />
+    </>
+  )
+}
 
 function AccountLinks() {
   const { user, logOut } = useAuth()
@@ -33,6 +95,7 @@ function AccountLinks() {
           Could not log out. Try again.
         </span>
       )}
+      {user.role !== 'admin' && <LiveLinks key={user.id} user={user} />}
       <Link to={HOME_BY_ROLE[user.role]} className={linkStyle}>
         My account
       </Link>

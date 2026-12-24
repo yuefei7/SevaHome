@@ -56,13 +56,16 @@ def find_session(db: Session, session_id: uuid.UUID, user_id: uuid.UUID) -> Refr
     )
 
 
-def end_session(db: Session, raw_token: str) -> None:
-    db.execute(
+def end_session(db: Session, raw_token: str) -> uuid.UUID | None:
+    """Return the id of the session that ended, or None if it was not open."""
+    session_id = db.scalar(
         update(RefreshToken)
         .where(
             RefreshToken.token_hash == hash_refresh_token(raw_token),
             RefreshToken.revoked_at.is_(None),
         )
         .values(revoked_at=datetime.now(UTC))
+        .returning(RefreshToken.id)
     )
     db.commit()
+    return session_id
