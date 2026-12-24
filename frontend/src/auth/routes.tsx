@@ -28,6 +28,10 @@ export function GuestOnly() {
   const { user } = useAuth()
   const location = useLocation()
   if (!user) return <Outlet />
+  // A new worker cannot be found until their ID is checked, so that comes first.
+  if (location.pathname === '/register' && user.role === 'provider') {
+    return <Navigate to="/provider/verification" replace />
+  }
   const from = (location.state as { from?: string } | null)?.from
   return <Navigate to={from ?? HOME_BY_ROLE[user.role]} replace />
 }

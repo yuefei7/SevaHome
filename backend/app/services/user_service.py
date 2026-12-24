@@ -83,10 +83,18 @@ def update_provider(db: Session, user: User, changes: dict) -> None:
     update_profile(db, user, profile, changes)
 
 
-def list_users(db: Session, role: Role | None, limit: int, offset: int) -> tuple[list[User], int]:
+def list_users(
+    db: Session,
+    role: Role | None,
+    verification_status: VerificationStatus | None,
+    limit: int,
+    offset: int,
+) -> tuple[list[User], int]:
     query = select(User)
     if role is not None:
         query = query.where(User.role == role)
+    if verification_status is not None:
+        query = query.where(User.provider_profile.has(verification_status=verification_status))
     total = db.scalar(select(func.count()).select_from(query.subquery()))
     users = db.scalars(
         query.options(selectinload(User.customer_profile), selectinload(User.provider_profile))
