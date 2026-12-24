@@ -1,6 +1,6 @@
 import io
 import os
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta, timezone
 
 # Tests run on their own database, which is emptied before every test.
 # This must be set before the app is imported.
@@ -15,19 +15,21 @@ os.environ["SITE_URL"] = "https://sewa.example"
 os.environ["LOG_EMAILS"] = "false"
 os.environ["BREVO_API_KEY"] = "test-key"
 os.environ["EMAIL_FROM"] = "hello@sewa.example"
+os.environ["TEST_PAYMENTS"] = "true"
 os.environ["CORS_ORIGINS"] = '["http://localhost:5173"]'
 
 import pytest  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from PIL import Image  # noqa: E402
-from sqlalchemy import text  # noqa: E402
+from sqlalchemy import text, update  # noqa: E402
+from sqlalchemy.dialects.postgresql import Range  # noqa: E402
 
 from alembic import command  # noqa: E402
 from app.core.database import SessionLocal, engine  # noqa: E402
 from app.core.rate_limit import limiter  # noqa: E402
 from app.main import app  # noqa: E402
-from app.models import Base, ServiceCategory  # noqa: E402
+from app.models import Base, Booking, ServiceCategory  # noqa: E402
 from app.services import user_service  # noqa: E402
 
 PASSWORD = "correct-horse-9"
@@ -219,3 +221,44 @@ def booking(client, booking_data, customer_headers):
     response = client.post("/bookings", headers=customer_headers, json=booking_data)
     assert response.status_code == 201, response.text
     return response.json()
+
+
+@pytest.fixture
+def act(client, customer_headers, worker):
+    def act(booking, action, by, reason=""):
+        headers = {"customer": customer_headers, "provider": worker["headers"]}[by]
+        return client.post(
+            f"/bookings/{booking['id']}/{action}", headers=headers, json={"reason": reason}
+        )
+
+    return act
+
+
+@pytest.fixture
+def pay(client, customer_headers):
+    """Choose how to pay for an accepted booking."""
+
+    def pay(booking, method="cash"):
+        url = f"/payments/{booking['id']}/initiate"
+        return client.post(url, headers=customer_headers, json={"method": method})
+
+    return pay
+
+
+def start_in(db, booking, delta):
+    """Move a booking in time, to test the rules that depend on the clock."""
+    start = datetime.now(UTC) + delta
+    slot = Range(start, start + timedelta(hours=2))
+    db.execute(update(Booking).where(Booking.id == booking["id"]).values(slot=slot))
+    db.commit()
+
+
+@pytest.fixture
+def finished(act, pay, booking, db):
+    """A cash booking that the worker has finished and the customer has not confirmed."""
+    act(booking, "accept", "provider")
+    pay(booking)
+    start_in(db, booking, timedelta(minutes=5))
+    act(booking, "start", "provider")
+    assert act(booking, "complete", "provider").json()["status"] == "completed"
+    return booking

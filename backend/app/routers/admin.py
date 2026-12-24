@@ -6,12 +6,17 @@ from fastapi import APIRouter, Depends, Query, Response, status
 from app.dependencies.auth import AdminUser, require_role
 from app.dependencies.database import DbSession
 from app.models import (
+    Payment,
+    PaymentStatus,
     ProviderVerification,
+    Review,
     ReviewStatus,
     Role,
     ServiceCategory,
     VerificationStatus,
 )
+from app.schemas.payment import AdminPaymentOut, AdminPaymentPage, PaymentOut
+from app.schemas.review import AdminReviewOut, AdminReviewPage, ReviewOut, ReviewVisibility
 from app.schemas.service import AdminCategoryOut, CategoryCreate, CategoryOut, CategoryUpdate
 from app.schemas.user import UserOut, UserPage
 from app.schemas.verification import (
@@ -20,7 +25,13 @@ from app.schemas.verification import (
     RejectRequest,
     VerificationOut,
 )
-from app.services import category_service, user_service, verification_service
+from app.services import (
+    category_service,
+    payment_service,
+    review_service,
+    user_service,
+    verification_service,
+)
 
 # Every route added to this router is admin-only.
 router = APIRouter(
@@ -131,3 +142,57 @@ def reject_verification(
     return _verification_out(
         verification_service.decide(db, admin, verification_id, ReviewStatus.REJECTED, data.reason)
     )
+
+
+def _payment_out(payment: Payment) -> AdminPaymentOut:
+    booking = payment.booking
+    return AdminPaymentOut(
+        **PaymentOut.model_validate(payment).model_dump(),
+        booking_id=booking.id,
+        service=booking.category.name,
+        customer_name=booking.customer.full_name,
+        provider_name=booking.provider.full_name,
+        created_at=payment.created_at,
+    )
+
+
+@router.get("/payments")
+def list_payments(
+    db: DbSession,
+    status: PaymentStatus | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+) -> AdminPaymentPage:
+    """Every try at paying, latest first."""
+    rows, total = payment_service.list_page(db, status, limit, offset)
+    return AdminPaymentPage(items=[_payment_out(row) for row in rows], total=total)
+
+
+def _review_out(review: Review) -> AdminReviewOut:
+    return AdminReviewOut(
+        **ReviewOut.model_validate(review).model_dump(),
+        id=review.id,
+        customer_name=review.customer.full_name,
+        provider_name=review.provider.full_name,
+        service=review.booking.category.name,
+    )
+
+
+@router.get("/reviews")
+def list_reviews(
+    db: DbSession,
+    is_hidden: Annotated[bool | None, Query(alias="hidden")] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+) -> AdminReviewPage:
+    """Every review, latest first."""
+    rows, total = review_service.list_all(db, is_hidden, limit, offset)
+    return AdminReviewPage(items=[_review_out(row) for row in rows], total=total)
+
+
+@router.patch("/reviews/{review_id}/hide")
+def hide_review(
+    review_id: uuid.UUID, data: ReviewVisibility, admin: AdminUser, db: DbSession
+) -> AdminReviewOut:
+    """Take a review off the worker's page and out of their rating, or put it back."""
+    return _review_out(review_service.set_hidden(db, admin, review_id, data.is_hidden))

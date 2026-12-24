@@ -19,6 +19,8 @@ class NotificationType(StrEnum):
     BOOKING_COMPLETED = "booking_completed"
     BOOKING_CANCELLED = "booking_cancelled"
     WORK_CONFIRMED = "work_confirmed"
+    PAYMENT_RECEIVED = "payment_received"
+    REVIEW_RECEIVED = "review_received"
     ID_APPROVED = "id_approved"
     ID_REJECTED = "id_rejected"
 

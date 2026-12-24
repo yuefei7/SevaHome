@@ -27,6 +27,10 @@ services:
       # Render's proxy is Cloudflare, which sets this to the visitor's address.
       - key: CLIENT_IP_HEADER
         value: CF-Connecting-IP
+      # The pretend online payment, for demos. Set to "false" before real customers
+      # use the site, because it confirms bookings without any money.
+      - key: TEST_PAYMENTS
+        value: "true"
       # Needed for password reset emails. Fill both in on the service's Environment
       # page in Render. The key is a secret, so it must never be written here.
       - key: BREVO_API_KEY

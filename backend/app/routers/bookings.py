@@ -15,8 +15,10 @@ from app.schemas.booking import (
     StatusChangeOut,
 )
 from app.schemas.customer import AddressOut
+from app.schemas.payment import PaymentOut
+from app.schemas.review import ReviewCreate, ReviewOut
 from app.schemas.service import CategoryOut
-from app.services import booking_service
+from app.services import booking_service, payment_service, review_service
 from app.services.booking_service import BookingAction
 
 router = APIRouter(prefix="/bookings", tags=["Bookings"])
@@ -30,6 +32,7 @@ def _to_out(booking: Booking, user: User) -> BookingOut:
     in_contact = booking.status in _CONTACT_STATUSES
     other = booking.provider if is_customer else booking.customer
     sees_private = is_customer or in_contact
+    payment = booking_service.current_payment(booking)
     return BookingOut(
         id=booking.id,
         status=booking.status,
@@ -48,6 +51,10 @@ def _to_out(booking: Booking, user: User) -> BookingOut:
         customer_confirmed_at=booking.customer_confirmed_at,
         created_at=booking.created_at,
         actions=booking_service.available_actions(booking, user.role),
+        payment=PaymentOut.model_validate(payment) if payment else None,
+        payment_methods=payment_service.available_methods(booking, user.role),
+        review=ReviewOut.model_validate(booking.review) if booking.review else None,
+        can_review=review_service.can_review(booking, user.role),
     )
 
 
@@ -93,6 +100,15 @@ def get_booking(booking_id: uuid.UUID, user: CustomerOrProvider, db: DbSession) 
     return _to_detail(booking_service.get(db, user, booking_id), user)
 
 
+@router.post("/{booking_id}/review", status_code=status.HTTP_201_CREATED)
+def review_booking(
+    booking_id: uuid.UUID, data: ReviewCreate, user: CustomerUser, db: DbSession
+) -> BookingDetailOut:
+    """Rate the work, once for each booking, after confirming that it was done."""
+    return _to_detail(review_service.create(db, user, booking_id, **data.model_dump()), user)
+
+
+# Below the review route, so that "review" is not read as an action.
 @router.post("/{booking_id}/{action}")
 def act_on_booking(
     booking_id: uuid.UUID,

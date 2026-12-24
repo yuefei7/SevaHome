@@ -7,7 +7,7 @@ from sqlalchemy.dialects.postgresql import Range
 from sqlalchemy.exc import IntegrityError
 
 from app.models import Booking, BookingStatus, BookingStatusHistory, ProviderService
-from tests.conftest import ADDRESS, nepal_day, nepal_time
+from tests.conftest import ADDRESS, nepal_day, nepal_time, start_in
 
 
 @pytest.fixture
@@ -17,32 +17,13 @@ def other_customer_headers(make_client, customer_data):
     return {"Authorization": f"Bearer {token}"}
 
 
-@pytest.fixture
-def act(client, customer_headers, worker):
-    def act(booking, action, by, reason=""):
-        headers = {"customer": customer_headers, "provider": worker["headers"]}[by]
-        return client.post(
-            f"/bookings/{booking['id']}/{action}", headers=headers, json={"reason": reason}
-        )
-
-    return act
-
-
-def _start_in(db, booking, delta):
-    """Move a booking in time, to test the rules that depend on the clock."""
-    start = datetime.now(UTC) + delta
-    slot = Range(start, start + timedelta(hours=2))
-    db.execute(update(Booking).where(Booking.id == booking["id"]).values(slot=slot))
-    db.commit()
-
-
-def test_full_booking(client, act, booking, db):
+def test_full_booking(act, pay, booking, db):
     assert booking["status"] == "pending"
     assert (booking["hours"], booking["price_paisa"]) == (2, 60000)
 
     assert act(booking, "accept", "provider").json()["status"] == "accepted"
-    assert act(booking, "choose-cash", "customer").json()["status"] == "confirmed"
-    _start_in(db, booking, timedelta(minutes=29))
+    assert pay(booking).json()["status"] == "pending"
+    start_in(db, booking, timedelta(minutes=29))
     assert act(booking, "start", "provider").json()["status"] == "in_progress"
     assert act(booking, "complete", "provider").json()["status"] == "completed"
     done = act(booking, "confirm", "customer").json()
@@ -61,14 +42,14 @@ def test_full_booking(client, act, booking, db):
 # What each side can do in each status, when the start is far enough away.
 ALLOWED = {
     "pending": {"customer": {"cancel"}, "provider": {"accept", "reject"}},
-    "accepted": {"customer": {"choose-cash", "cancel"}, "provider": {"cancel"}},
+    "accepted": {"customer": {"cancel"}, "provider": {"cancel"}},
     "rejected": {"customer": set(), "provider": set()},
     "confirmed": {"customer": {"cancel"}, "provider": {"cancel"}},
     "in_progress": {"customer": set(), "provider": {"complete"}},
     "completed": {"customer": {"confirm"}, "provider": set()},
     "cancelled": {"customer": set(), "provider": set()},
 }
-ACTIONS = ["accept", "reject", "choose-cash", "start", "complete", "confirm", "cancel"]
+ACTIONS = ["accept", "reject", "start", "complete", "cash-received", "confirm", "cancel"]
 
 
 @pytest.mark.parametrize("by", ["customer", "provider"])
@@ -246,20 +227,20 @@ def test_the_provider_gives_a_reason_when_cancelling(act, booking):
 
 @pytest.mark.parametrize(("minutes", "expected"), [(119, 409), (121, 200)])
 def test_the_customer_cancels_up_to_two_hours_before(act, booking, db, minutes, expected):
-    _start_in(db, booking, timedelta(minutes=minutes))
+    start_in(db, booking, timedelta(minutes=minutes))
     assert act(booking, "cancel", "customer").status_code == expected
 
 
 def test_a_job_cannot_start_early(act, booking, db):
     db.execute(update(Booking).values(status=BookingStatus.CONFIRMED))
-    _start_in(db, booking, timedelta(minutes=31))
+    start_in(db, booking, timedelta(minutes=31))
     assert act(booking, "start", "provider").status_code == 409
 
 
 @pytest.mark.parametrize("status", ["pending", "accepted"])
 def test_unanswered_or_unconfirmed_bookings_end_when_their_time_comes(act, booking, db, status):
     db.execute(update(Booking).values(status=status))
-    _start_in(db, booking, timedelta(minutes=-1))
+    start_in(db, booking, timedelta(minutes=-1))
     assert (
         act(booking, "accept" if status == "pending" else "cancel", "provider").status_code == 409
     )

@@ -29,6 +29,8 @@ from app.models.user import User
 
 if TYPE_CHECKING:
     from app.models.chat import Conversation
+    from app.models.payment import Payment
+    from app.models.review import Review
 
 
 class BookingStatus(StrEnum):
@@ -102,6 +104,10 @@ class Booking(Base):
         order_by="BookingStatusHistory.created_at"
     )
     conversation: Mapped[Conversation] = relationship(back_populates="booking")
+    payments: Mapped[list[Payment]] = relationship(
+        back_populates="booking", order_by="Payment.created_at"
+    )
+    review: Mapped[Review | None] = relationship(back_populates="booking")
 
     @hybrid_property
     def is_open(self) -> bool:

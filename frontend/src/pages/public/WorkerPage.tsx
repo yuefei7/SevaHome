@@ -1,13 +1,16 @@
 import { BadgeCheck, MapPin } from 'lucide-react'
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { nullIfMissing } from '../../api/errors'
+import { listReviews } from '../../api/reviews'
 import { getWorker, type Worker } from '../../api/workers'
 import { useAuth } from '../../auth/AuthContext'
 import { Avatar } from '../../components/Avatar'
-import { LoadError, Loading } from '../../components/ui'
+import { RatingSummary, Stars } from '../../components/Stars'
+import { LoadError, Loading, Pager } from '../../components/ui'
 import {
   formatClock,
+  formatDate,
   formatExperience,
   formatRupees,
   WEEK_ORDER,
@@ -59,6 +62,7 @@ function Profile({ worker }: { worker: Worker }) {
               ID checked
             </span>
             <span>{formatExperience(worker.years_experience)}</span>
+            <RatingSummary average={worker.rating_avg} count={worker.rating_count} />
           </div>
         </div>
       </div>
@@ -111,6 +115,8 @@ function Profile({ worker }: { worker: Worker }) {
           <WorkingHours worker={worker} />
         )}
       </section>
+
+      {worker.rating_count > 0 && <Reviews workerId={worker.id} />}
     </div>
   )
 }
@@ -133,5 +139,47 @@ function WorkingHours({ worker }: { worker: Worker }) {
         )
       })}
     </dl>
+  )
+}
+
+const REVIEWS_SHOWN = 5
+
+function Reviews({ workerId }: { workerId: string }) {
+  const [offset, setOffset] = useState(0)
+  const load = useCallback(
+    () => listReviews(workerId, { limit: REVIEWS_SHOWN, offset }),
+    [workerId, offset],
+  )
+  const { state, reload } = useLoad(load)
+  return (
+    <section className="mt-10">
+      <h2 className="text-xl font-bold">Reviews</h2>
+      {state.status === 'loading' && <Loading />}
+      {state.status === 'error' && <LoadError onRetry={reload} />}
+      {state.status === 'done' && (
+        <>
+          <ul className="mt-3 divide-y divide-neutral-200 border-y border-neutral-200">
+            {state.data.items.map((review) => (
+              <li key={review.id} className="py-4">
+                <Stars rating={review.rating} />
+                {review.comment && (
+                  <p className="mt-1.5 break-words whitespace-pre-line">{review.comment}</p>
+                )}
+                <p className="mt-1.5 text-sm text-neutral-600">
+                  {review.first_name}, {review.service}, {formatDate(review.created_at)}
+                </p>
+              </li>
+            ))}
+          </ul>
+          <Pager
+            offset={offset}
+            pageSize={REVIEWS_SHOWN}
+            shown={state.data.items.length}
+            total={state.data.total}
+            onChange={setOffset}
+          />
+        </>
+      )}
+    </section>
   )
 }

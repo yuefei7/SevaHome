@@ -1,6 +1,7 @@
 import uuid
 from collections.abc import Collection
 from datetime import date
+from enum import StrEnum
 
 from fastapi import UploadFile
 from sqlalchemy import and_, func, or_, select
@@ -19,6 +20,11 @@ from app.models import (
 from app.schemas.service import OfferedService
 from app.services import availability_service
 from app.utils.files import read_photo
+
+
+class SearchOrder(StrEnum):
+    PRICE = "price"
+    RATING = "rating"
 
 
 def lock_profile(db: Session, profile: ProviderProfile) -> None:
@@ -140,10 +146,12 @@ def search(
     district: District | None,
     max_rate_paisa: int | None,
     day: date | None,
+    min_rating: int | None,
+    sort: SearchOrder,
     limit: int,
     offset: int,
 ) -> tuple[list[ProviderProfile], int]:
-    """Find providers, cheapest first. With a category, the price limit and the order
+    """Find providers, cheapest or best rated first. With a category, the price limit and the order
     use the rate for that category, otherwise the provider's lowest rate. With a day,
     only providers who still have a free hour on it."""
     lowest = (
@@ -166,6 +174,8 @@ def search(
         query = query.where(ProviderProfile.district == district)
     if day is not None:
         query = query.where(availability_service.has_free_hour(day))
+    if min_rating is not None:
+        query = query.where(ProviderProfile.rating_avg >= min_rating)
     if text:
         query = query.where(
             or_(
@@ -175,12 +185,14 @@ def search(
         )
 
     total = db.scalar(select(func.count()).select_from(query.subquery()))
-    providers = db.scalars(
-        _with_services(query)
-        .order_by(lowest.c.rate, ProviderProfile.years_experience.desc(), ProviderProfile.id)
-        .limit(limit)
-        .offset(offset)
-    ).all()
+    order = [lowest.c.rate, ProviderProfile.years_experience.desc(), ProviderProfile.id]
+    if sort == SearchOrder.RATING:
+        order = [
+            ProviderProfile.rating_avg.desc().nulls_last(),
+            ProviderProfile.rating_count.desc(),
+            *order,
+        ]
+    providers = db.scalars(_with_services(query).order_by(*order).limit(limit).offset(offset)).all()
     return list(providers), total
 
 

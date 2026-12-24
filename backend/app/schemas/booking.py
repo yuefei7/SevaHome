@@ -3,9 +3,11 @@ from datetime import datetime
 
 from pydantic import AwareDatetime, BaseModel, Field
 
-from app.models import BookingStatus, District, Role
+from app.models import BookingStatus, District, PaymentMethod, Role
 from app.schemas.customer import AddressOut
 from app.schemas.fields import CareNotes, OptionalReason
+from app.schemas.payment import PaymentOut
+from app.schemas.review import ReviewOut
 from app.schemas.service import CategoryOut
 from app.services.availability_service import MAX_HOURS
 from app.services.booking_service import BookingAction
@@ -56,6 +58,10 @@ class BookingOut(BaseModel):
     customer_confirmed_at: datetime | None
     created_at: datetime
     actions: list[BookingAction] = Field(description="What this person can do now")
+    payment: PaymentOut | None = Field(description="Cash to be paid, or the payment that was made")
+    payment_methods: list[PaymentMethod] = Field(description="How this person can pay now")
+    review: ReviewOut | None
+    can_review: bool
 
 
 class BookingDetailOut(BookingOut):

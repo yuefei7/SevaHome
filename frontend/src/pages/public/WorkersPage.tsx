@@ -6,6 +6,7 @@ import { MAX_DAYS_AHEAD } from '../../api/availability'
 import { type Category, listCategories } from '../../api/services'
 import { searchWorkers, type Worker } from '../../api/workers'
 import { Avatar } from '../../components/Avatar'
+import { RatingSummary } from '../../components/Stars'
 import {
   LoadError,
   Loading,
@@ -19,7 +20,7 @@ import { formatExperience, formatRupees, nepalDate } from '../../lib/format'
 import { useLoad } from '../../lib/useLoad'
 
 const PAGE_SIZE = 12
-const FILTER_NAMES = ['q', 'category', 'district', 'max_rate', 'date'] as const
+const FILTER_NAMES = ['q', 'category', 'district', 'max_rate', 'date', 'min_rating'] as const
 
 /** The filters live in the address, so a search can be shared and Back works. */
 export function WorkersPage() {
@@ -38,6 +39,8 @@ function Search({ categories }: { categories: Category[] }) {
   const maxRate = Number(params.get('max_rate')) > 0 ? params.get('max_rate')! : ''
   const wantedDate = params.get('date') ?? ''
   const date = /^\d{4}-\d{2}-\d{2}$/.test(wantedDate) && Date.parse(wantedDate) ? wantedDate : ''
+  const minRating = ['3', '4', '5'].find((stars) => stars === params.get('min_rating')) ?? ''
+  const sort = params.get('sort') === 'rating' ? 'rating' : ''
   const page = Math.max(1, Math.trunc(Number(params.get('page'))) || 1)
   const offset = (page - 1) * PAGE_SIZE
 
@@ -49,10 +52,12 @@ function Search({ categories }: { categories: Category[] }) {
         district: district || undefined,
         max_rate_paisa: maxRate ? Math.min(Math.ceil(Number(maxRate) * 100), 1_000_000) : undefined,
         date: date || undefined,
+        min_rating: Number(minRating) || undefined,
+        sort: sort || undefined,
         limit: PAGE_SIZE,
         offset,
       }),
-    [q, category, district, maxRate, date, offset],
+    [q, category, district, maxRate, date, minRating, sort, offset],
   )
   const { state, reload } = useLoad(load)
 
@@ -60,7 +65,7 @@ function Search({ categories }: { categories: Category[] }) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const next = new URLSearchParams()
-    for (const name of FILTER_NAMES) {
+    for (const name of [...FILTER_NAMES, 'sort']) {
       const value = String(form.get(name) ?? '').trim()
       if (value) next.set(name, value)
     }
@@ -80,10 +85,10 @@ function Search({ categories }: { categories: Category[] }) {
       <h1 className="text-3xl font-bold tracking-tight">Find a worker</h1>
       {/* The key fills the form in again when Back or a link changes the filters. */}
       <form
-        key={[q, category, district, maxRate, date].join('|')}
+        key={[q, category, district, maxRate, date, minRating, sort].join('|')}
         role="search"
         onSubmit={search}
-        className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-[1.2fr_1.2fr_1fr_1fr_1fr_auto] lg:items-end"
+        className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:items-end"
       >
         <TextField
           label="Name or keyword"
@@ -122,6 +127,16 @@ function Search({ categories }: { categories: Category[] }) {
           max={nepalDate(MAX_DAYS_AHEAD)}
           defaultValue={date}
         />
+        <SelectField label="Rating" name="min_rating" defaultValue={minRating}>
+          <option value="">Any rating</option>
+          <option value="5">5 stars</option>
+          <option value="4">4 stars or more</option>
+          <option value="3">3 stars or more</option>
+        </SelectField>
+        <SelectField label="Show first" name="sort" defaultValue={sort}>
+          <option value="">Lowest price</option>
+          <option value="rating">Best rating</option>
+        </SelectField>
         <div className="self-end">
           <SubmitButton busy={false}>Search</SubmitButton>
         </div>
@@ -149,8 +164,8 @@ function Search({ categories }: { categories: Category[] }) {
       {state.status === 'done' && state.data.items.length > 0 && (
         <>
           <p role="status" className="mt-8 text-neutral-600">
-            {state.data.total === 1 ? '1 worker' : `${state.data.total} workers`}, lowest price
-            first
+            {state.data.total === 1 ? '1 worker' : `${state.data.total} workers`},{' '}
+            {sort ? 'best rating first' : 'lowest price first'}
           </p>
           <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {state.data.items.map((worker) => (
@@ -218,6 +233,9 @@ function WorkerCard({
       <p className="mt-4">{worker.services.map((service) => service.category.name).join(', ')}</p>
       <p className="mt-1 mb-4 text-sm text-neutral-600">
         {formatExperience(worker.years_experience)}
+        <span className="mt-1 block">
+          <RatingSummary average={worker.rating_avg} count={worker.rating_count} />
+        </span>
       </p>
       <div className="mt-auto">
         <Price worker={worker} category={category} />

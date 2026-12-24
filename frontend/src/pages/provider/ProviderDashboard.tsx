@@ -11,6 +11,7 @@ import {
 } from '../../api/profiles'
 import { useAuth } from '../../auth/AuthContext'
 import { Avatar } from '../../components/Avatar'
+import { RatingSummary } from '../../components/Stars'
 import {
   ErrorMessage,
   LoadError,
@@ -46,7 +47,7 @@ const VERIFICATION: Record<VerificationStatus, { title: string; note: string }> 
 export function ProviderDashboard() {
   const { state, reload, refresh } = useLoad(getProviderProfile)
   useLiveEvents((event) => {
-    if (event.type === 'notification.new' && event.notification.type.startsWith('id_')) refresh()
+    if (event.type === 'notification.new' && event.notification.type.match(/^(id|review)_/)) refresh()
   })
   if (state.status === 'loading') return <Loading />
   if (state.status === 'error') return <LoadError onRetry={reload} />
@@ -54,6 +55,17 @@ export function ProviderDashboard() {
     <div className="mx-auto w-full max-w-xl px-4 py-12">
       <h1 className="text-3xl font-bold tracking-tight">Your worker profile</h1>
       <StatusNote status={state.data.verification_status} />
+      {state.data.rating_count > 0 && (
+        <p className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-1">
+          <RatingSummary average={state.data.rating_avg} count={state.data.rating_count} />
+          <Link
+            to={`/workers/${state.data.id}`}
+            className="font-semibold text-brand underline underline-offset-2"
+          >
+            See your public page
+          </Link>
+        </p>
+      )}
       <PhotoForm profile={state.data} />
       <ProfileForm profile={state.data} />
     </div>

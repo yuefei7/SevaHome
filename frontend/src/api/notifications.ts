@@ -10,6 +10,8 @@ type BookingNotificationType =
   | 'booking_completed'
   | 'booking_cancelled'
   | 'work_confirmed'
+  | 'payment_received'
+  | 'review_received'
 
 interface BookingPayload {
   booking_id: string

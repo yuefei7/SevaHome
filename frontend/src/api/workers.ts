@@ -11,6 +11,9 @@ export interface Worker {
   years_experience: number
   district: District
   photo_url: string | null
+  /** From 1 to 5, or null without reviews. */
+  rating_avg: number | null
+  rating_count: number
   services: ProviderService[]
   /** Usual working hours. Weekdays that are missing are days off. */
   availability: WorkingDay[]
@@ -22,6 +25,8 @@ export interface WorkerFilters {
   district?: string
   max_rate_paisa?: number
   date?: string
+  min_rating?: number
+  sort?: 'price' | 'rating'
   limit: number
   offset: number
 }

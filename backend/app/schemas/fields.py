@@ -43,6 +43,8 @@ Landmark = Annotated[str, _bounded_text(0, 200), AfterValidator(_single_line)]
 CareNotes = Annotated[str, _bounded_text(0, 1000), AfterValidator(_no_control_characters)]
 OptionalReason = Annotated[str, _bounded_text(0, 500), AfterValidator(_no_control_characters)]
 MessageBody = Annotated[str, _bounded_text(1, 1000), AfterValidator(_no_control_characters)]
+ReviewComment = Annotated[str, _bounded_text(0, 1000), AfterValidator(_no_control_characters)]
+Rating = Annotated[int, Field(ge=1, le=5)]
 RejectionReason = Annotated[str, _bounded_text(5, 500), AfterValidator(_no_control_characters)]
 # Money is always whole paisa. The top rate, Rs 10,000 an hour, catches typing mistakes.
 HourlyRatePaisa = Annotated[int, Field(ge=100, le=1_000_000)]

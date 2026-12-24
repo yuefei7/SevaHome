@@ -10,15 +10,20 @@ export interface CustomerProfile {
 export type VerificationStatus = 'unsubmitted' | 'pending' | 'approved' | 'rejected'
 
 export interface ProviderProfile extends CustomerProfile {
+  id: string
   bio: string
   years_experience: number
   district: District
   verification_status: VerificationStatus
   photo_url: string | null
+  rating_avg: number | null
+  rating_count: number
 }
 
 export type CustomerUpdate = Partial<Omit<CustomerProfile, 'email'>>
-export type ProviderUpdate = Partial<Omit<ProviderProfile, 'email' | 'verification_status' | 'photo_url'>>
+export type ProviderUpdate = Partial<
+  Pick<ProviderProfile, 'full_name' | 'phone' | 'bio' | 'years_experience' | 'district'>
+>
 
 export const getCustomerProfile = async () =>
   (await api.get<CustomerProfile>('/customers/me')).data

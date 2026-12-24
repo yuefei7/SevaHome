@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import uuid
+from decimal import Decimal
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, String
+from sqlalchemy import CheckConstraint, ForeignKey, Index, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, checked_enum
@@ -47,6 +48,11 @@ class ProviderProfile(Base):
         default=VerificationStatus.UNSUBMITTED,
         server_default=VerificationStatus.UNSUBMITTED.value,
     )
+
+    # Copied from the reviews that are not hidden, whenever one changes, so that search
+    # needs no join. The average is empty until there is a review.
+    rating_avg: Mapped[Decimal | None] = mapped_column(Numeric(3, 2))
+    rating_count: Mapped[int] = mapped_column(default=0, server_default="0")
 
     photo_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("stored_files.id", ondelete="SET NULL"), unique=True

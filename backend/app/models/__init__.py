@@ -18,7 +18,9 @@ from app.models.chat import Conversation, Message
 from app.models.customer import Address, CustomerProfile
 from app.models.file import StoredFile
 from app.models.notification import Notification, NotificationType
+from app.models.payment import Payment, PaymentMethod, PaymentStatus
 from app.models.provider import District, ProviderProfile, VerificationStatus
+from app.models.review import Review
 from app.models.service import ProviderService, ServiceCategory
 from app.models.user import PasswordResetToken, RefreshToken, Role, User
 
@@ -39,10 +41,14 @@ __all__ = [
     "Notification",
     "NotificationType",
     "PasswordResetToken",
+    "Payment",
+    "PaymentMethod",
+    "PaymentStatus",
     "ProviderProfile",
     "ProviderService",
     "ProviderVerification",
     "RefreshToken",
+    "Review",
     "ReviewStatus",
     "Role",
     "ServiceCategory",

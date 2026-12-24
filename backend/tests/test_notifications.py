@@ -15,13 +15,13 @@ def _unread(client, headers):
     return client.get("/notifications/unread", headers=headers).json()["notifications"]
 
 
-def test_each_step_tells_the_other_side(client, booking, customer_headers, worker, notes, db):
+def test_each_step_tells_the_other_side(client, pay, booking, customer_headers, worker, notes, db):
     def act(action, headers):
         response = client.post(f"/bookings/{booking['id']}/{action}", headers=headers)
         assert response.is_success, response.text
 
     act("accept", worker["headers"])
-    act("choose-cash", customer_headers)
+    pay(booking)
     act("cancel", customer_headers)
     assert [n["type"] for n in notes(customer_headers)] == ["booking_accepted"]
     assert [n["type"] for n in notes(worker["headers"])] == [

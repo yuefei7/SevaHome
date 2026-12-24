@@ -17,7 +17,12 @@ domestic workers. FastAPI and PostgreSQL on the backend, React on the frontend.
   can cancel it within the rules below. Two people can never book the same worker at the same time.
 - The two sides of a booking can chat, and see when the other is online, typing or has read a message.
 - New requests, changes of status, messages and ID decisions appear at once, without reloading.
-- Administrators can see the list of users, check IDs, and add, edit or hide services.
+- Customers pay in cash or with a test payment, which stands in for an online payment and moves no
+  real money. Workers mark when they have received the cash.
+- After confirming that the work is done, customers can rate the worker from 1 to 5 stars and write a
+  review. Search can filter and sort by rating.
+- Administrators can see the list of users and payments, check IDs, hide reviews, and add, edit or
+  hide services.
 - Customers and workers who forget their password can get a link by email to choose a new one.
 - Each role can reach only its own pages and API routes.
 
@@ -176,7 +181,7 @@ alembic upgrade head
 | --- | --- | --- |
 | Asks for a free time, up to 60 days ahead | Customer | `pending` |
 | Accepts or declines | Worker | `accepted` or `rejected` |
-| Agrees to pay in cash | Customer | `confirmed` |
+| Chooses cash, or finishes a test payment | Customer | `confirmed` |
 | Starts the job, from 30 minutes before its time | Worker | `in_progress` |
 | Marks it as finished | Worker | `completed` |
 | Confirms the work was done | Customer | `completed`, with `customer_confirmed_at` set |
@@ -195,6 +200,32 @@ alembic upgrade head
 - Working hours and dates follow the clock in Nepal. The database stores UTC.
 - The price is copied to the booking, so changing a rate later does not affect it.
 
+## How payments work
+
+- The customer chooses how to pay once the worker has accepted. The amount is always the price saved
+  with the booking, never a number sent by the browser.
+- **Cash** confirms the booking at once. The payment stays `pending` until the worker presses
+  "I received the cash", from the start of the job.
+- **Test payment** opens a pretend payment page, where the payment can go through or fail. The booking
+  is confirmed only if it goes through. After a failed payment the customer can try again.
+- Every try is a row in `payments`: `pending`, `paid`, `failed`, `cancelled` or `refunded`. PostgreSQL
+  refuses a second payment for a booking that has one waiting or paid (`uq_payments_one_live`).
+- Cancelling a booking cancels a waiting payment, and marks a paid test payment as `refunded`.
+- **Set `TEST_PAYMENTS=false` before real customers use the site**, because a test payment confirms a
+  booking without any money. On Render, change its value in `render.yaml`.
+- eSewa and Khalti are not connected. They would be new methods in `payment_service.py`, where the
+  server asks the company whether the payment went through before it confirms the booking.
+
+## How reviews work
+
+- Each booking can have one review, by its customer, after they confirm that the work was done. It
+  cannot be changed later.
+- Everyone can read reviews on the worker's page, with only the customer's first name.
+- `rating_avg` and `rating_count` on the worker are worked out again in the same transaction as each
+  change, so search needs no join.
+- An administrator can hide a review, or show it again. A hidden review leaves the worker's page and
+  rating, and each change is recorded in `admin_activity_logs`.
+
 ## How chat and live updates work
 
 - Every booking has one chat, made together with the booking. Both sides can write from the request
@@ -210,7 +241,7 @@ alembic upgrade head
 | Event | Sent to | When |
 | --- | --- | --- |
 | `booking.created` | Worker | A customer asks for a time |
-| `booking.status_changed` | Both sides | The booking changes, or the customer confirms the work |
+| `booking.status_changed` | Both sides | The booking changes, the work is confirmed, cash is received or a review is written |
 | `message.new`, `message.read` | Both sides | A message is saved, or seen |
 | `notification.new`, `notification.read` | The person | A notification is saved, or read |
 | `presence.changed` | People with an open chat | Someone comes online or leaves |

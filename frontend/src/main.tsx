@@ -9,6 +9,8 @@ import './index.css'
 import { LiveProvider } from './live/LiveContext'
 import { AdminDashboard } from './pages/admin/AdminDashboard'
 import { CategoriesPage } from './pages/admin/CategoriesPage'
+import { PaymentsPage } from './pages/admin/PaymentsPage'
+import { ReviewsPage } from './pages/admin/ReviewsPage'
 import { VerificationsPage } from './pages/admin/VerificationsPage'
 import { BookingPage } from './pages/bookings/BookingPage'
 import { BookingsPage } from './pages/bookings/BookingsPage'
@@ -16,6 +18,7 @@ import { ChatPage } from './pages/chat/ChatPage'
 import { ConversationsPage } from './pages/chat/ConversationsPage'
 import { BookPage } from './pages/customer/BookPage'
 import { CustomerDashboard } from './pages/customer/CustomerDashboard'
+import { TestPaymentPage } from './pages/customer/TestPaymentPage'
 import { NotificationsPage } from './pages/notifications/NotificationsPage'
 import { MyAvailabilityPage } from './pages/provider/MyAvailabilityPage'
 import { MyServicesPage } from './pages/provider/MyServicesPage'
@@ -49,6 +52,8 @@ const ADMIN_SECTIONS = [
   { to: '/admin', label: 'Users' },
   { to: '/admin/verifications', label: 'ID checks' },
   { to: '/admin/services', label: 'Services' },
+  { to: '/admin/payments', label: 'Payments' },
+  { to: '/admin/reviews', label: 'Reviews' },
 ]
 
 createRoot(document.getElementById('root')!).render(
@@ -73,6 +78,10 @@ createRoot(document.getElementById('root')!).render(
               <Route element={<RequireRole role="customer" sections={CUSTOMER_SECTIONS} />}>
                 <Route path="customer" element={<CustomerDashboard />} />
                 <Route path="customer/bookings" element={<BookingsPage />} />
+                <Route
+                  path="customer/bookings/:id/pay/:paymentId"
+                  element={<TestPaymentPage />}
+                />
                 <Route path="customer/bookings/:id" element={<BookingPage />} />
                 <Route path="customer/messages" element={<ConversationsPage />} />
                 <Route path="customer/messages/:id" element={<ChatPage />} />
@@ -93,6 +102,8 @@ createRoot(document.getElementById('root')!).render(
                 <Route path="admin" element={<AdminDashboard />} />
                 <Route path="admin/verifications" element={<VerificationsPage />} />
                 <Route path="admin/services" element={<CategoriesPage />} />
+                <Route path="admin/payments" element={<PaymentsPage />} />
+                <Route path="admin/reviews" element={<ReviewsPage />} />
               </Route>
               <Route path="*" element={<NotFoundPage />} />
             </Route>

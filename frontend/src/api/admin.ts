@@ -1,6 +1,8 @@
 import type { District, Role, User } from './auth'
 import { api } from './client'
+import type { Payment, PaymentStatus } from './payments'
 import type { VerificationStatus } from './profiles'
+import type { Review } from './reviews'
 import type { Category } from './services'
 import type { ReviewStatus, Verification } from './verification'
 
@@ -57,3 +59,33 @@ export const getDocument = async (id: string) =>
 export const approveVerification = (id: string) => api.post(`/admin/verifications/${id}/approve`)
 export const rejectVerification = (id: string, reason: string) =>
   api.post(`/admin/verifications/${id}/reject`, { reason })
+
+export interface AdminPayment extends Payment {
+  booking_id: string
+  service: string
+  customer_name: string
+  provider_name: string
+  created_at: string
+}
+
+export const listPayments = async (params: {
+  status?: PaymentStatus
+  limit: number
+  offset: number
+}) =>
+  (await api.get<{ items: AdminPayment[]; total: number }>('/admin/payments', { params })).data
+
+export interface AdminReview extends Review {
+  id: string
+  customer_name: string
+  provider_name: string
+  service: string
+}
+
+export const listAllReviews = async (params: {
+  hidden?: boolean
+  limit: number
+  offset: number
+}) => (await api.get<{ items: AdminReview[]; total: number }>('/admin/reviews', { params })).data
+export const hideReview = (id: string, is_hidden: boolean) =>
+  api.patch(`/admin/reviews/${id}/hide`, { is_hidden })

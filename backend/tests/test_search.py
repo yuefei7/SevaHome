@@ -47,7 +47,7 @@ def test_public_profile_has_no_contact_details(client, workers):
     assert profile == found
     assert set(profile) == {
         "id", "full_name", "bio", "years_experience", "district", "photo_url", "services",
-        "availability",
+        "availability", "rating_avg", "rating_count",
     }  # fmt: skip
 
 
