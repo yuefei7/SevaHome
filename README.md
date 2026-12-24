@@ -6,7 +6,10 @@ domestic workers. FastAPI and PostgreSQL on the backend, React on the frontend.
 ## What works so far
 
 - Customers and workers (providers) can register, log in, log out and edit their profile.
-- Administrators can log in and see the list of users.
+- Workers can add a photo, choose the services they offer and set an hourly price for each.
+- Workers can send in an ID document, and an administrator approves or rejects it.
+- Anyone can browse services and search verified workers by name, service, district and price.
+- Administrators can see the list of users, check IDs, and add, edit or hide services.
 - Each role can reach only its own pages and API routes.
 
 ## Set up
@@ -140,6 +143,22 @@ After changing a model, create a migration, read it, then apply it:
 alembic revision --autogenerate -m "describe the change"
 alembic upgrade head
 ```
+
+## How ID checks and files work
+
+- Only workers with an approved ID, an active account and at least one service appear in search.
+- Uploads can be JPEG, PNG or (for IDs) PDF, up to 5 MB. The type is read from the file's
+  contents, not from its name.
+- Files are stored in the database, in `stored_files`, because Render's free plan wipes the
+  server's disk on every restart. The free database holds 1 GB in total.
+- ID documents can be opened only by administrators, and each view is recorded in
+  `admin_activity_logs`. When a worker sends a new document after a rejection, the old one is
+  deleted.
+- Profile photos are public. They are saved again as small JPEGs, which removes hidden data such
+  as the place where the photo was taken.
+- A worker's name cannot change once their ID has been sent in, unless the ID is rejected.
+
+**Use only made-up IDs on the demo site.**
 
 ## How login works
 
