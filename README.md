@@ -21,7 +21,8 @@ domestic workers. FastAPI and PostgreSQL on the backend, React on the frontend.
   real money. Workers mark when they have received the cash.
 - After confirming that the work is done, customers can rate the worker from 1 to 5 stars and write a
   review. Search can filter and sort by rating.
-- Administrators can see the list of users and payments, check IDs, hide reviews, and add, edit or
+- Workers pay no commission on their first 3 finished jobs, and 10% of each job after those.
+- Administrators can see the list of users, payments and commission, check IDs, hide reviews, and add, edit or
   hide services.
 - Customers and workers who forget their password can get a link by email to choose a new one.
 - Each role can reach only its own pages and API routes.
@@ -211,6 +212,11 @@ alembic upgrade head
 - Every try is a row in `payments`: `pending`, `paid`, `failed`, `cancelled` or `refunded`. PostgreSQL
   refuses a second payment for a booking that has one waiting or paid (`uq_payments_one_live`).
 - Cancelling a booking cancels a waiting payment, and marks a paid test payment as `refunded`.
+- **Commission:** a worker's first 3 finished jobs are free. From the 4th, 10% of the price goes to
+  Sewa Home. The customer's price stays the same. The amount is saved in `bookings.commission_paisa`
+  when the worker marks the job as finished. For cash jobs the worker owes it, until an administrator
+  marks it as paid. For test payments it counts as already taken off. `FREE_JOBS` and `RATE_PERCENT`
+  are in `commission_service.py`, and changing them does not alter finished jobs.
 - **Set `TEST_PAYMENTS=false` before real customers use the site**, because a test payment confirms a
   booking without any money. On Render, change its value in `render.yaml`.
 - eSewa and Khalti are not connected. They would be new methods in `payment_service.py`, where the

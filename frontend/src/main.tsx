@@ -9,6 +9,7 @@ import './index.css'
 import { LiveProvider } from './live/LiveContext'
 import { AdminDashboard } from './pages/admin/AdminDashboard'
 import { CategoriesPage } from './pages/admin/CategoriesPage'
+import { CommissionPage } from './pages/admin/CommissionPage'
 import { PaymentsPage } from './pages/admin/PaymentsPage'
 import { ReviewsPage } from './pages/admin/ReviewsPage'
 import { VerificationsPage } from './pages/admin/VerificationsPage'
@@ -53,6 +54,7 @@ const ADMIN_SECTIONS = [
   { to: '/admin/verifications', label: 'ID checks' },
   { to: '/admin/services', label: 'Services' },
   { to: '/admin/payments', label: 'Payments' },
+  { to: '/admin/commission', label: 'Commission' },
   { to: '/admin/reviews', label: 'Reviews' },
 ]
 
@@ -103,6 +105,7 @@ createRoot(document.getElementById('root')!).render(
                 <Route path="admin/verifications" element={<VerificationsPage />} />
                 <Route path="admin/services" element={<CategoriesPage />} />
                 <Route path="admin/payments" element={<PaymentsPage />} />
+                <Route path="admin/commission" element={<CommissionPage />} />
                 <Route path="admin/reviews" element={<ReviewsPage />} />
               </Route>
               <Route path="*" element={<NotFoundPage />} />

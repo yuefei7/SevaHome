@@ -181,6 +181,13 @@ function Details({
         </Fact>
         <Fact label="Price">{formatRupees(booking.price_paisa)}</Fact>
         {booking.payment && <Fact label="Payment">{paymentText(booking.payment)}</Fact>}
+        {booking.commission_paisa !== null && (
+          <Fact label="Commission">
+            {booking.commission_paisa === 0
+              ? 'Free for this job'
+              : `${formatRupees(booking.commission_paisa)} to Sewa Home. You keep ${formatRupees(booking.price_paisa - booking.commission_paisa)}.`}
+          </Fact>
+        )}
         <Fact label="Address">
           {booking.address ? formatAddress(booking.address) : booking.district}
         </Fact>

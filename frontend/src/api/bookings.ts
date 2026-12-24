@@ -43,6 +43,8 @@ export interface Booking {
   created_at: string
   /** What the signed-in person can do now. The API decides, so no rules are repeated here. */
   actions: BookingAction[]
+  /** Sewa Home's share, shown to the worker once the work is finished. */
+  commission_paisa: number | null
   /** The cash still to be paid, or the payment that was made. */
   payment: Payment | null
   /** How the signed-in person can pay now. Empty if they cannot. */

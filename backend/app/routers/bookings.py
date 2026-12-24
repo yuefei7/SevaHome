@@ -51,6 +51,7 @@ def _to_out(booking: Booking, user: User) -> BookingOut:
         customer_confirmed_at=booking.customer_confirmed_at,
         created_at=booking.created_at,
         actions=booking_service.available_actions(booking, user.role),
+        commission_paisa=None if is_customer else booking.commission_paisa,
         payment=PaymentOut.model_validate(payment) if payment else None,
         payment_methods=payment_service.available_methods(booking, user.role),
         review=ReviewOut.model_validate(booking.review) if booking.review else None,

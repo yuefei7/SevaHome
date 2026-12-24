@@ -9,6 +9,7 @@ from app.dependencies.auth import ProviderUser
 from app.dependencies.database import DbSession
 from app.models import District, DocumentType, ProviderProfile, User
 from app.schemas.availability import Availability, AvailabilityOut, SlotOut
+from app.schemas.commission import MyCommissionOut
 from app.schemas.provider import (
     ProviderOut,
     ProviderUpdate,
@@ -20,6 +21,7 @@ from app.schemas.service import MyServiceOut, OfferedServices, ProviderServiceOu
 from app.schemas.verification import VerificationOut
 from app.services import (
     availability_service,
+    commission_service,
     provider_service,
     review_service,
     user_service,
@@ -174,6 +176,18 @@ def submit_my_verification(
         db, user.provider_profile, document_type, consent, file
     )
     return VerificationOut.model_validate(verification)
+
+
+@router.get("/me/commission")
+def get_my_commission(user: ProviderUser, db: DbSession) -> MyCommissionOut:
+    """How many jobs are still free of commission, and what the provider owes."""
+    mine = commission_service.for_provider(db, user.provider_profile)
+    return MyCommissionOut(
+        free_jobs=commission_service.FREE_JOBS,
+        free_jobs_left=max(0, commission_service.FREE_JOBS - mine.finished_jobs),
+        rate_percent=commission_service.RATE_PERCENT,
+        owed_paisa=mine.owed_paisa,
+    )
 
 
 # Below the /me routes, so that "me" is not read as an id.

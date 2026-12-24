@@ -27,6 +27,7 @@ from app.models import (
 from app.services import (
     address_service,
     availability_service,
+    commission_service,
     notification_service,
     provider_service,
 )
@@ -388,6 +389,8 @@ def act(
         payment.verified_at = datetime.now(UTC)
         announce(db, booking, NotificationType.PAYMENT_RECEIVED, user)
     else:
+        if action == BookingAction.COMPLETE:
+            commission_service.record(db, booking)
         set_status(db, booking, _RULES[action].to, user, reason)
     db.commit()
     return get(db, user, booking.id)

@@ -58,6 +58,9 @@ class BookingOut(BaseModel):
     customer_confirmed_at: datetime | None
     created_at: datetime
     actions: list[BookingAction] = Field(description="What this person can do now")
+    commission_paisa: int | None = Field(
+        description="Sewa Home's share, shown to the provider once the work is finished"
+    )
     payment: PaymentOut | None = Field(description="Cash to be paid, or the payment that was made")
     payment_methods: list[PaymentMethod] = Field(description="How this person can pay now")
     review: ReviewOut | None

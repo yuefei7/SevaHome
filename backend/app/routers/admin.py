@@ -15,6 +15,7 @@ from app.models import (
     ServiceCategory,
     VerificationStatus,
 )
+from app.schemas.commission import CommissionPaid, WorkerCommissionOut, WorkerCommissionPage
 from app.schemas.payment import AdminPaymentOut, AdminPaymentPage, PaymentOut
 from app.schemas.review import AdminReviewOut, AdminReviewPage, ReviewOut, ReviewVisibility
 from app.schemas.service import AdminCategoryOut, CategoryCreate, CategoryOut, CategoryUpdate
@@ -27,11 +28,13 @@ from app.schemas.verification import (
 )
 from app.services import (
     category_service,
+    commission_service,
     payment_service,
     review_service,
     user_service,
     verification_service,
 )
+from app.services.commission_service import WorkerCommission
 
 # Every route added to this router is admin-only.
 router = APIRouter(
@@ -196,3 +199,32 @@ def hide_review(
 ) -> AdminReviewOut:
     """Take a review off the worker's page and out of their rating, or put it back."""
     return _review_out(review_service.set_hidden(db, admin, review_id, data.is_hidden))
+
+
+def _commission_out(row: WorkerCommission) -> WorkerCommissionOut:
+    return WorkerCommissionOut(
+        provider_id=row.provider.id,
+        provider_name=row.provider.full_name,
+        finished_jobs=row.finished_jobs,
+        total_paisa=row.total_paisa,
+        owed_paisa=row.owed_paisa,
+    )
+
+
+@router.get("/commission")
+def list_commission(
+    db: DbSession,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+) -> WorkerCommissionPage:
+    """Workers who have finished a job, with those who owe the most first."""
+    rows, total = commission_service.list_page(db, limit, offset)
+    return WorkerCommissionPage(items=[_commission_out(row) for row in rows], total=total)
+
+
+@router.post("/commission/{provider_id}/paid")
+def mark_commission_paid(
+    provider_id: uuid.UUID, data: CommissionPaid, admin: AdminUser, db: DbSession
+) -> WorkerCommissionOut:
+    """Record that a worker has paid all the commission they owe."""
+    return _commission_out(commission_service.mark_paid(db, admin, provider_id, data.amount_paisa))
