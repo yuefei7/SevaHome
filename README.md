@@ -7,7 +7,8 @@ domestic workers. FastAPI and PostgreSQL on the backend, React on the frontend.
 
 - Customers and workers (providers) can register, log in, log out and edit their profile.
 - Workers can add a photo, choose the services they offer and set an hourly price for each.
-- Workers can send in an ID document, and an administrator approves or rejects it.
+- New workers are taken straight to the ID upload. An administrator approves or rejects the ID and
+  can see which workers have not sent one yet.
 - Anyone can browse services and search verified workers by name, service, district and price.
 - Workers set their weekly working hours, and customers book a free time in whole hours.
 - A booking moves from request to accepted, confirmed, in progress and finished, and either side

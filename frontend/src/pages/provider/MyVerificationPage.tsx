@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { FieldProblem } from '../../api/errors'
 import {
   DOCUMENT_TYPES,
@@ -21,6 +22,8 @@ import { formatDate } from '../../lib/format'
 import { useForm } from '../../lib/useForm'
 import { useLoad } from '../../lib/useLoad'
 import { useLiveEvents } from '../../live/LiveContext'
+
+const inlineLink = 'font-semibold text-brand underline underline-offset-2'
 
 export function MyVerificationPage() {
   const { state, reload, refresh } = useLoad(getMyVerification)
@@ -55,13 +58,25 @@ function Content({ latest: initial }: { latest: Verification | null }) {
           You sent your {DOCUMENT_TYPES[latest.document_type].toLowerCase()} on{' '}
           {formatDate(latest.created_at)}. The answer will appear on this page.
         </p>
+        <p className="mt-3 text-neutral-700">
+          While you wait, add your{' '}
+          <Link to="/provider/services" className={inlineLink}>
+            services and prices
+          </Link>{' '}
+          and your{' '}
+          <Link to="/provider/availability" className={inlineLink}>
+            working hours
+          </Link>
+          .
+        </p>
       </div>
     )
   }
   return (
     <>
       <p className="mt-2 text-neutral-600">
-        An administrator checks one ID document before customers can find you.
+        Send one ID document for an administrator to check. Until it is approved, customers cannot
+        find or book you.
       </p>
       {latest && (
         <div className="mt-6">

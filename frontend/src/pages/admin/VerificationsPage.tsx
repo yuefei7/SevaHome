@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useState } from 'react'
 import {
   type AdminVerification,
   approveVerification,
   getDocument,
+  listUsers,
   listVerifications,
   rejectVerification,
 } from '../../api/admin'
+import type { User } from '../../api/auth'
 import { toFormErrors } from '../../api/errors'
 import { DOCUMENT_TYPES, type ReviewStatus } from '../../api/verification'
 import {
@@ -17,34 +19,33 @@ import {
   secondaryButton,
   TextArea,
 } from '../../components/ui'
-import { formatDate } from '../../lib/format'
+import { formatDate, formatPhone } from '../../lib/format'
 import { useForm } from '../../lib/useForm'
 import { useLoad } from '../../lib/useLoad'
 
 const PAGE_SIZE = 20
 
-const FILTERS: { status: ReviewStatus; label: string; empty: string }[] = [
-  { status: 'pending', label: 'Waiting', empty: 'No IDs are waiting to be checked.' },
+interface Filter {
+  status: ReviewStatus | 'unsubmitted'
+  label: string
+  empty: string
+}
+
+const FILTERS: Filter[] = [
+  {
+    status: 'pending',
+    label: 'Waiting',
+    empty:
+      'No IDs are waiting to be checked. A worker appears here after sending their ID. ' +
+      'Until then they are under "No ID sent".',
+  },
+  { status: 'unsubmitted', label: 'No ID sent', empty: 'Every worker has sent an ID.' },
   { status: 'approved', label: 'Approved', empty: 'No IDs have been approved yet.' },
   { status: 'rejected', label: 'Rejected', empty: 'No IDs have been rejected.' },
 ]
 
 export function VerificationsPage() {
   const [filter, setFilter] = useState(FILTERS[0]!)
-  const [offset, setOffset] = useState(0)
-  const load = useCallback(
-    () => listVerifications({ status: filter.status, limit: PAGE_SIZE, offset }),
-    [filter, offset],
-  )
-  const { state, reload } = useLoad(load)
-
-  // Deciding the last one on a page would otherwise leave an empty page.
-  function refresh() {
-    if (state.status === 'done' && state.data.items.length === 1 && offset > 0) {
-      setOffset(offset - PAGE_SIZE)
-    } else reload()
-  }
-
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6">
       <h1 className="text-3xl font-bold tracking-tight">ID checks</h1>
@@ -53,37 +54,92 @@ export function VerificationsPage() {
           <FilterButton
             key={option.status}
             active={option === filter}
-            onClick={() => {
-              setFilter(option)
-              setOffset(0)
-            }}
+            onClick={() => setFilter(option)}
           >
             {option.label}
           </FilterButton>
         ))}
       </div>
-      {state.status === 'loading' && <Loading />}
-      {state.status === 'error' && <LoadError onRetry={reload} />}
-      {state.status === 'done' && state.data.total === 0 && (
-        <p className="py-16 text-center text-neutral-600">{filter.empty}</p>
-      )}
-      {state.status === 'done' && state.data.total > 0 && (
-        <>
-          <ul className="mt-6 divide-y divide-neutral-200 border-y border-neutral-200">
-            {state.data.items.map((item) => (
-              <Submission key={item.id} item={item} onDecided={refresh} />
-            ))}
-          </ul>
-          <Pager
-            offset={offset}
-            pageSize={PAGE_SIZE}
-            shown={state.data.items.length}
-            total={state.data.total}
-            onChange={setOffset}
-          />
-        </>
+      {/* The key starts each list again from its first page. */}
+      {filter.status === 'unsubmitted' ? (
+        <PagedList
+          key={filter.status}
+          load={loadWithoutId}
+          empty={filter.empty}
+          row={(user) => <WithoutId key={user.id} user={user} />}
+        />
+      ) : (
+        <PagedList
+          key={filter.status}
+          load={loadSubmissions[filter.status]}
+          empty={filter.empty}
+          row={(item, refresh) => <Submission key={item.id} item={item} onDecided={refresh} />}
+        />
       )}
     </div>
+  )
+}
+
+const loadWithoutId = (offset: number) =>
+  listUsers({ verification_status: 'unsubmitted', limit: PAGE_SIZE, offset })
+
+const submissionsWith = (status: ReviewStatus) => (offset: number) =>
+  listVerifications({ status, limit: PAGE_SIZE, offset })
+const loadSubmissions = {
+  pending: submissionsWith('pending'),
+  approved: submissionsWith('approved'),
+  rejected: submissionsWith('rejected'),
+}
+
+function PagedList<T>({
+  load,
+  empty,
+  row,
+}: {
+  load: (offset: number) => Promise<{ items: T[]; total: number }>
+  empty: string
+  row: (item: T, refresh: () => void) => ReactNode
+}) {
+  const [offset, setOffset] = useState(0)
+  const { state, reload } = useLoad(useCallback(() => load(offset), [load, offset]))
+
+  if (state.status === 'loading') return <Loading />
+  if (state.status === 'error') return <LoadError onRetry={reload} />
+  const { items, total } = state.data
+  if (total === 0) {
+    return <p className="mx-auto max-w-lg py-16 text-center text-neutral-600">{empty}</p>
+  }
+
+  // Deciding the last one on a page would otherwise leave an empty page.
+  const refresh = () =>
+    items.length === 1 && offset > 0 ? setOffset(offset - PAGE_SIZE) : reload()
+
+  return (
+    <>
+      <ul className="mt-6 divide-y divide-neutral-200 border-y border-neutral-200">
+        {items.map((item) => row(item, refresh))}
+      </ul>
+      <Pager
+        offset={offset}
+        pageSize={PAGE_SIZE}
+        shown={items.length}
+        total={total}
+        onChange={setOffset}
+      />
+    </>
+  )
+}
+
+/** A worker who signed up but has not sent an ID, with the details needed to remind them. */
+function WithoutId({ user }: { user: User }) {
+  return (
+    <li className="py-5">
+      <h2 className="text-lg font-semibold">{user.full_name}</h2>
+      <p className="text-neutral-600">Signed up {formatDate(user.created_at)}</p>
+      <p className="break-words">
+        {formatPhone(user.phone)}, {user.email}
+      </p>
+    </li>
   )
 }
 
