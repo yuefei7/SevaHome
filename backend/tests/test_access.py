@@ -56,6 +56,7 @@ ACCESS = {
     "POST /bookings/{booking_id}/{action}": BOTH_SIDES,
     "POST /complaints": BOTH_SIDES,
     "POST /payments/{booking_id}/initiate": CUSTOMER,
+    "POST /payments/esewa/{payment_id}/check": CUSTOMER,
     "POST /payments/test/{payment_id}/finish": CUSTOMER,
     "GET /conversations": BOTH_SIDES,
     "GET /conversations/{conversation_id}": BOTH_SIDES,

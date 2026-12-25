@@ -20,6 +20,7 @@ from app.models.booking import Booking
 class PaymentMethod(StrEnum):
     CASH = "cash"
     TEST = "test"  # a pretend online payment, which moves no money
+    ESEWA = "esewa"  # eSewa's sandbox, which moves no money either
 
 
 class PaymentStatus(StrEnum):

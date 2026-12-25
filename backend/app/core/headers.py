@@ -4,6 +4,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.config import get_settings
+from app.services.esewa_service import FORM_HOSTS
 
 
 def _content_policy() -> str:
@@ -11,6 +12,7 @@ def _content_policy() -> str:
     not run it."""
     # Older iPhones do not count a WebSocket as part of 'self'.
     host = urlsplit(get_settings().site_url).netloc
+    forms = " ".join(["'self'", *(FORM_HOSTS if get_settings().test_payments else ())])
     return "; ".join(
         [
             "default-src 'self'",
@@ -19,7 +21,7 @@ def _content_policy() -> str:
             "font-src 'self' data:",  # Vite puts small font files inside the CSS
             "object-src 'none'",
             "base-uri 'none'",
-            "form-action 'self'",
+            f"form-action {forms}",
             "frame-ancestors 'none'",
         ]
     )

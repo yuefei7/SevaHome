@@ -58,7 +58,7 @@ def test_cash_is_paid_when_the_worker_says_so(act, pay, accepted, see, client, w
 def test_a_test_payment_confirms_the_booking_only_when_it_goes_through(
     pay, finish, accepted, see, worker, db
 ):
-    assert see(accepted)["payment_methods"] == ["cash", "test"]
+    assert see(accepted)["payment_methods"] == ["cash", "esewa", "test"]
     assert see(accepted, worker["headers"])["payment_methods"] == []
     first = pay(accepted, "test").json()
     assert first["gateway_ref"].startswith("TEST-")
