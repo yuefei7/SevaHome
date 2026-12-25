@@ -30,8 +30,8 @@ class Settings(BaseSettings):
     # Print emails in the log instead of sending them. For development only, since
     # anyone who can read the log could then use the links in them.
     log_emails: bool = False
-    # Offer a pretend online payment, for demos. It confirms bookings without any money,
-    # so turn it off before real customers use the site.
+    # Offer eSewa's sandbox and a pretend payment, for demos. Both confirm bookings without
+    # any money, so turn them off before real customers use the site.
     test_payments: bool = True
     # Folder with the built frontend. Unset in development, where Vite serves it.
     frontend_dir: Path | None = None

@@ -17,8 +17,8 @@ domestic workers. FastAPI and PostgreSQL on the backend, React on the frontend.
   can cancel it within the rules below. Two people can never book the same worker at the same time.
 - The two sides of a booking can chat, and see when the other is online, typing or has read a message.
 - New requests, changes of status, messages and ID decisions appear at once, without reloading.
-- Customers pay in cash or with a test payment, which stands in for an online payment and moves no
-  real money. Workers mark when they have received the cash.
+- Customers pay in cash, through eSewa's test site, or with a pretend payment. Only cash is real
+  money. Workers mark when they have received the cash.
 - After confirming that the work is done, customers can rate the worker from 1 to 5 stars and write a
   review. Search can filter and sort by rating.
 - Workers pay no commission on their first 3 finished jobs, and 10% of each job after those.
@@ -210,7 +210,7 @@ alembic upgrade head
 | --- | --- | --- |
 | Asks for a free time, up to 60 days ahead | Customer | `pending` |
 | Accepts or declines | Worker | `accepted` or `rejected` |
-| Chooses cash, or finishes a test payment | Customer | `confirmed` |
+| Chooses cash, or finishes an online payment | Customer | `confirmed` |
 | Starts the job, from 30 minutes before its time | Worker | `in_progress` |
 | Marks it as finished | Worker | `completed` |
 | Confirms the work was done | Customer | `completed`, with `customer_confirmed_at` set |
@@ -235,20 +235,33 @@ alembic upgrade head
   with the booking, never a number sent by the browser.
 - **Cash** confirms the booking at once. The payment stays `pending` until the worker presses
   "I received the cash", from the start of the job.
+- **eSewa** takes the customer to eSewa's test site (its sandbox), then back to Sewa Home. What the
+  browser brings back is not trusted: the server asks eSewa itself, and confirms the booking only if
+  eSewa names the same payment and amount as `COMPLETE`. If the customer closes eSewa's page after
+  paying, the booking page offers to check again.
+- An eSewa payment can arrive after the booking was closed or paid another way, such as from an old
+  tab. It is then marked as `refunded` and does not change the booking.
 - **Test payment** opens a pretend payment page, where the payment can go through or fail. The booking
   is confirmed only if it goes through. After a failed payment the customer can try again.
 - Every try is a row in `payments`: `pending`, `paid`, `failed`, `cancelled` or `refunded`. PostgreSQL
   refuses a second payment for a booking that has one waiting or paid (`uq_payments_one_live`).
-- Cancelling a booking cancels a waiting payment, and marks a paid test payment as `refunded`.
+- Cancelling a booking cancels a waiting payment, and marks a paid online payment as `refunded`.
 - **Commission:** a worker's first 3 finished jobs are free. From the 4th, 10% of the price goes to
   Sewa Home. The customer's price stays the same. The amount is saved in `bookings.commission_paisa`
   when the worker marks the job as finished. For cash jobs the worker owes it, until an administrator
-  marks it as paid. For test payments it counts as already taken off. `FREE_JOBS` and `RATE_PERCENT`
+  marks it as paid. For online payments it counts as already taken off. `FREE_JOBS` and `RATE_PERCENT`
   are in `commission_service.py`, and changing them does not alter finished jobs.
-- **Set `TEST_PAYMENTS=false` before real customers use the site**, because a test payment confirms a
-  booking without any money. On Render, change its value in `render.yaml`.
-- eSewa and Khalti are not connected. They would be new methods in `payment_service.py`, where the
-  server asks the company whether the payment went through before it confirms the booking.
+- **Set `TEST_PAYMENTS=false` before real customers use the site**, because it turns off
+  eSewa's test site and the pretend payment, which confirm bookings without any money. On Render,
+  change its value in `render.yaml`.
+- Taking real money through eSewa needs a merchant account, whose product code and secret key must
+  come from environment variables, never from the code. It also needs real refunds, since `refunded`
+  is only a label here, and a regular check of payments that customers did not come back from.
+- Khalti is not connected.
+
+To try eSewa, sign in on its test site with the test ID, password and token listed under
+"Credentials" in [eSewa's documentation](https://developer.esewa.com.np/pages/Epay-V2). Never use a
+real eSewa account there.
 
 ## How reviews work
 

@@ -34,6 +34,7 @@ def _to_out(booking: Booking, user: User) -> BookingOut:
     other = booking.provider if is_customer else booking.customer
     sees_private = is_customer or in_contact
     payment = booking_service.current_payment(booking)
+    unfinished = payment_service.unfinished(booking, user.role)
     return BookingOut(
         id=booking.id,
         status=booking.status,
@@ -55,6 +56,7 @@ def _to_out(booking: Booking, user: User) -> BookingOut:
         commission_paisa=None if is_customer else booking.commission_paisa,
         payment=PaymentOut.model_validate(payment) if payment else None,
         payment_methods=payment_service.available_methods(booking, user.role),
+        unfinished_payment=PaymentOut.model_validate(unfinished) if unfinished else None,
         review=ReviewOut.model_validate(booking.review) if booking.review else None,
         can_review=review_service.can_review(booking, user.role),
     )

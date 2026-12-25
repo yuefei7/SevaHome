@@ -126,7 +126,7 @@ function Details({
 }) {
   const isCustomer = useAuth().user?.role === 'customer'
   const location = useLocation()
-  const arrived = location.state as { justSent?: boolean; payment?: 'paid' | 'failed' } | null
+  const arrived = location.state as { justSent?: boolean; payment?: 'paid' | 'failed' | 'refunded' } | null
   const visible = useVisible()
 
   // This page shows what the notifications about the booking say, so they are read.
@@ -160,6 +160,14 @@ function Details({
       {arrived?.payment === 'failed' && booking.payment_methods.length > 0 && (
         <div className="mt-6">
           <ErrorMessage>The payment did not go through. Try again or pay in cash.</ErrorMessage>
+        </div>
+      )}
+      {arrived?.payment === 'refunded' && (
+        <div className="mt-6">
+          <ErrorMessage>
+            eSewa received your payment after this booking was closed or paid another way, so it is
+            marked as given back.
+          </ErrorMessage>
         </div>
       )}
       <div className="mt-5">

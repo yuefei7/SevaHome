@@ -90,11 +90,13 @@ def _cash_owed(booking: Booking) -> Payment | None:
 
 
 def current_payment(booking: Booking) -> Payment | None:
-    """The payment to show with the booking: the cash still to be paid, or the payment
-    that was made. Failed and unfinished tries are left out."""
-    made = (PaymentStatus.PAID, PaymentStatus.REFUNDED)
-    paid = next((payment for payment in booking.payments if payment.status in made), None)
-    return paid or _cash_owed(booking)
+    """The payment to show with the booking: the payment that was made, the cash still to
+    be paid, or a payment that was given back. Failed and unfinished tries are left out."""
+
+    def first(status: PaymentStatus) -> Payment | None:
+        return next((payment for payment in booking.payments if payment.status == status), None)
+
+    return first(PaymentStatus.PAID) or _cash_owed(booking) or first(PaymentStatus.REFUNDED)
 
 
 def close_payments(booking: Booking) -> None:
@@ -103,7 +105,7 @@ def close_payments(booking: Booking) -> None:
         if payment.status == PaymentStatus.PENDING:
             payment.status = PaymentStatus.CANCELLED
         elif payment.status == PaymentStatus.PAID:
-            # Only test payments can be paid before the work, so no money is owed.
+            # Only test and sandbox payments can be paid before the work, so no money is owed.
             payment.status = PaymentStatus.REFUNDED
 
 

@@ -27,6 +27,19 @@ class PaymentOut(BaseModel):
     verified_at: datetime | None = Field(description="When it was paid")
 
 
+class GatewayForm(BaseModel):
+    """What the browser posts to the payment company to go there."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    url: str
+    fields: dict[str, str]
+
+
+class PaymentStarted(PaymentOut):
+    form: GatewayForm | None = Field(description="Only for eSewa")
+
+
 class AdminPaymentOut(PaymentOut):
     booking_id: uuid.UUID
     service: str

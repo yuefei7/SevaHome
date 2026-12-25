@@ -36,7 +36,7 @@ export function PaymentsPage() {
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6">
       <h1 className="text-3xl font-bold tracking-tight">Payments</h1>
-      <p className="mt-2 text-neutral-600">Test payments move no real money.</p>
+      <p className="mt-2 text-neutral-600">eSewa runs in test mode, so only cash is real money.</p>
       <div className="mt-6 flex flex-wrap gap-2" role="group" aria-label="Filter by status">
         {FILTERS.map((filter) => (
           <FilterButton

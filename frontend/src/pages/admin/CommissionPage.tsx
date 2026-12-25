@@ -32,7 +32,7 @@ export function CommissionPage() {
       <h1 className="text-3xl font-bold tracking-tight">Commission</h1>
       <p className="mt-2 max-w-2xl text-neutral-600">
         A worker’s first 3 finished jobs are free. After those, Sewa Home gets 10% of each job.
-        Workers owe it for cash jobs. For test payments it is already taken off.
+        Workers owe it for cash jobs. For online payments it is already taken off.
       </p>
       {error && (
         <div className="mt-6">

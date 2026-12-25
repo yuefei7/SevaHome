@@ -23,6 +23,7 @@ import { ChatPage } from './pages/chat/ChatPage'
 import { ConversationsPage } from './pages/chat/ConversationsPage'
 import { BookPage } from './pages/customer/BookPage'
 import { CustomerDashboard } from './pages/customer/CustomerDashboard'
+import { EsewaReturnPage } from './pages/customer/EsewaReturnPage'
 import { TestPaymentPage } from './pages/customer/TestPaymentPage'
 import { NotificationsPage } from './pages/notifications/NotificationsPage'
 import { MyAvailabilityPage } from './pages/provider/MyAvailabilityPage'
@@ -91,6 +92,10 @@ createRoot(document.getElementById('root')!).render(
                 <Route
                   path="customer/bookings/:id/pay/:paymentId"
                   element={<TestPaymentPage />}
+                />
+                <Route
+                  path="customer/bookings/:id/esewa/:paymentId"
+                  element={<EsewaReturnPage />}
                 />
                 <Route path="customer/bookings/:id" element={<BookingPage />} />
                 <Route path="customer/messages" element={<ConversationsPage />} />

@@ -50,6 +50,8 @@ export interface Booking {
   payment: Payment | null
   /** How the signed-in person can pay now. Empty if they cannot. */
   payment_methods: PaymentMethod[]
+  /** An eSewa payment that the customer began, whose result is not known yet. */
+  unfinished_payment: Payment | null
   review: Review | null
   can_review: boolean
 }

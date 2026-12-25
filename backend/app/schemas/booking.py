@@ -64,6 +64,9 @@ class BookingOut(BaseModel):
     )
     payment: PaymentOut | None = Field(description="Cash to be paid, or the payment that was made")
     payment_methods: list[PaymentMethod] = Field(description="How this person can pay now")
+    unfinished_payment: PaymentOut | None = Field(
+        description="An eSewa payment that the customer began, whose result is not known yet"
+    )
     review: ReviewOut | None
     can_review: bool
 
