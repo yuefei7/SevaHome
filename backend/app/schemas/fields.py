@@ -5,6 +5,7 @@ from typing import Annotated
 
 from pydantic import AfterValidator, EmailStr, Field, StringConstraints
 
+from app.core.security import is_common_password
 from app.utils.phone import normalize_nepal_mobile
 
 
@@ -22,7 +23,15 @@ def _single_line(value: str) -> str:
 
 Email = Annotated[EmailStr, AfterValidator(str.lower)]
 Phone = Annotated[str, Field(max_length=30), AfterValidator(normalize_nepal_mobile)]
-NewPassword = Annotated[str, Field(min_length=8, max_length=128)]
+
+
+def _not_common(value: str) -> str:
+    if is_common_password(value):
+        raise ValueError("Too many people use this password. Choose one that is harder to guess")
+    return value
+
+
+NewPassword = Annotated[str, Field(min_length=8, max_length=128), AfterValidator(_not_common)]
 FullName = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=2, max_length=100),

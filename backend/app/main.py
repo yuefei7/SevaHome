@@ -6,6 +6,7 @@ from sqlalchemy import text
 
 from app.core.config import get_settings
 from app.core.errors import AppError
+from app.core.headers import SecurityHeaders
 from app.core.rate_limit import limiter
 from app.dependencies.database import DbSession
 from app.frontend import add_frontend
@@ -40,6 +41,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["Authorization", "Content-Type"],
 )
+# Added last, so it is outermost and no other middleware answers without these headers.
+app.add_middleware(SecurityHeaders)
 
 
 @app.exception_handler(AppError)

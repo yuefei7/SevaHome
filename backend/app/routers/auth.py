@@ -1,14 +1,16 @@
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Cookie, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.errors import UnauthorizedError
+from app.core.errors import AppError, UnauthorizedError
 from app.core.rate_limit import (
     LOGIN_LIMIT,
     PASSWORD_RESET_LIMIT,
     REGISTER_LIMIT,
+    client_address,
     limiter,
 )
 from app.core.security import create_access_token
@@ -30,6 +32,8 @@ from app.websocket.manager import manager
 from app.websocket.tickets import tickets
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
+
+logger = logging.getLogger(__name__)
 
 REFRESH_COOKIE = "refresh_token"
 RefreshCookie = Annotated[str | None, Cookie(alias=REFRESH_COOKIE, include_in_schema=False)]
@@ -86,7 +90,14 @@ def register_provider(
 @limiter.limit(LOGIN_LIMIT)
 def login(request: Request, response: Response, data: LoginRequest, db: DbSession) -> TokenOut:
     """Sign in as any role."""
-    return _sign_in(db, response, auth_service.authenticate(db, data.email, data.password))
+    try:
+        user = auth_service.authenticate(db, data.email, data.password)
+    except AppError as error:
+        # Someone guessing passwords shows up here. The email stays out of the log, because
+        # people sometimes type their password in its place.
+        logger.warning("Login refused for %s: %s", client_address(request), error.detail)
+        raise
+    return _sign_in(db, response, user)
 
 
 @router.post("/refresh")
